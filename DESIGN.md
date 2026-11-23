@@ -1,0 +1,72 @@
+# QuizMe — design notes
+
+A skill (Claude Code + Cursor) that quizzes you on a repo or branch at the level of
+*themes, scope and trade-offs*, never trivia. Purpose: learning, and a way to find out
+whether you can actually explain code you (or an agent) wrote or joined.
+
+## Decisions
+
+| Topic | Decision |
+|---|---|
+| Purpose | Learning tool. A CI merge gate is a possible later, provocative add-on, not the product. |
+| Who | Anyone who invokes it, on any repo (new joiner, author, reviewer). |
+| Pass/fail | The skill never fails anyone. It emits scores. A consumer (e.g. GitHub check) applies a threshold. |
+| Modes | **Explore**: 1 question at a time, optional user-chosen area, open-ended. **Quiz**: 5–8 questions, scored session. |
+| Scopes | Repo / area (e.g. "payments") / branch diff. Same engine, different source of material. |
+| Hints | Ladder: nudge -> pointer -> reveal. Hints cost points. Never explain before the user has tried. |
+| Context bank | Stamped, cached concept map. Doubles as human-readable docs. User chooses how much to map. |
+| Personal data | Per person, per repo. Append-only attempts; mastery is computed, never stored. |
+| Answer provenance | Anyone can have an agent answer for them. That is still a signal; we do not police it. |
+
+## Storage
+
+Two locations, deliberately separate:
+
+1. **Context bank** (shared, committable): `<repo>/.quizme/context/`
+   - `index.md` — areas, what was mapped, stamp SHA/date, what was *not* mapped.
+   - `<concept-id>.md` — one concept per file: summary, key decisions and trade-offs,
+     failure modes, and the files it covers. Frontmatter holds `id`, `kind`
+     (architecture | flow | failure-mode | decision), `files`, `stamped_sha`, `stamped_at`.
+   - Useful as documentation on its own, so committing it is encouraged but optional.
+2. **Personal record** (private): `~/.quizme/<repo-id>/attempts.jsonl`
+   - `repo-id` = root commit hash (survives clone/rename). Identity from `git config user.email`.
+   - One JSON object per line: `ts, sha, concept, mode, question, answer, score(0..1), hints[], rubric_hit[]`.
+
+## Mastery (computed from attempts)
+
+- Attempt score = rubric points hit / rubric points, minus hint costs:
+  nudge -0.10, pointer -0.25, reveal => score 0. Floor 0.
+- Concept mastery = weighted mean of last 5 attempts, newest weight 1.0, then x0.8 each step older.
+- **Stale** if any file listed in the concept changed since the SHA of your last attempt scoring >= 0.7
+  (`git diff --name-only <sha>..HEAD` intersected with the concept's files).
+- Next-concept picker (quiz mode, or explore with no area): lowest mastery first, stale and never-attempted
+  concepts treated as 0.
+
+## Why no code yet
+
+First version is a `SKILL.md` plus plain files, so it works identically in Claude Code and Cursor.
+Risk: the agent computes mastery inconsistently. Mitigation: the formula above is exact and in the skill.
+A small CLI becomes worth it when a deterministic consumer (GitHub Action) needs to compute scores.
+
+## Learned from the first real run
+
+Ran a 6-question quiz on a small real repo (about 120 files) and changed the skill as a result:
+
+- **Plain wording beats clever wording.** Loaded terms ("dangerous", "what data does it collect") confused the
+  user. Questions now pose a concrete scenario and define ambiguous terms.
+- **Verify before grading.** Reading code while writing a rubric exposed that the context bank and a code comment
+  were wrong about login behavior. The skill now re-reads code when grading, trusts code over comments,
+  and records which files were actually read.
+- **Quizzing finds real bugs.** Building the map and grading answers surfaced genuine problems in the target
+  repo. They go in a separate "found along the way" list, marked read-not-run, and the skill never edits
+  project source.
+- **"How far off am I?" is feedback, not a hint**, so it does not cost points.
+- **Publishing caution:** a committed context bank is documentation, but it can also describe unfixed
+  problems. Review it before pushing a public repo.
+
+## Open questions
+
+- Cursor packaging: verify current Cursor support for `SKILL.md` vs `.cursor/rules/*.mdc` wrapper.
+- Should an attempt record whether the answer was typed vs pasted? (Unreliable for the agent to detect.)
+- Question archetypes list needs tuning against real repos.
+- Later: GitHub check reading committed attempt summaries; trust model for that.
