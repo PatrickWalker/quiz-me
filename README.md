@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/logo.png" width="120" alt="quiz-me logo"></p>
+
 # QuizMe
 
 A skill for AI coding agents that quizzes you on a codebase or branch. Not on trivia (parameter order,
@@ -11,8 +13,12 @@ reveals anything, and it keeps a record of what you know so it can ask about you
 
 - **Explore**: one question at a time, on an area you choose (or the weakest one). Stop whenever.
 - **Quiz**: 5-8 scored questions across the repo, area or branch, ending with a summary and a reading list.
+- **Orientation**: for newcomers. System-level questions (purpose, inputs, outputs, schedules, dependencies)
+  in rounds of about 6: the map, then the paths through it, then what happens when things go wrong. Later
+  rounds revisit what you missed, you can pick up another day, and you can ask what to brush up on.
 
-Scopes: whole repo, a named area (e.g. "payments"), or the current branch against its base.
+Scopes: whole repo, a named area (e.g. "payments"), or the current branch against its base (not for
+orientation).
 
 ## How it works
 
@@ -33,7 +39,7 @@ threshold later.
 ## Install
 
 Claude Code: copy `skills/quiz-me/` to `~/.claude/skills/quiz-me/` (or a project's `.claude/skills/`), then ask
-to "quiz me on this repo" or run `/quiz-me`.
+to "quiz me on this repo" (or "I'm new here, onboard me") or run `/quiz-me`.
 
 Cursor: not verified yet. The skill is a plain `SKILL.md` and plain files, so it should port, possibly via a
 `.cursor/rules` wrapper. Contributions welcome.
