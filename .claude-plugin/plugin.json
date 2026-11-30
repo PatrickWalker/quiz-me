@@ -1,0 +1,8 @@
+{
+  "name": "quiz-me",
+  "description": "Quizzes you on a codebase or branch: architecture, trade-offs and failure modes, never trivia.",
+  "author": {
+    "name": "Patrick"
+  },
+  "license": "MIT"
+}

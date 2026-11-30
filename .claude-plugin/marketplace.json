@@ -1,0 +1,14 @@
+{
+  "name": "quiz-me",
+  "description": "QuizMe: a sherpa-style quiz on your codebase.",
+  "owner": {
+    "name": "Patrick"
+  },
+  "plugins": [
+    {
+      "name": "quiz-me",
+      "source": "./",
+      "description": "Quizzes you on a codebase or branch: architecture, trade-offs and failure modes, never trivia."
+    }
+  ]
+}

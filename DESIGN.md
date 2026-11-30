@@ -34,7 +34,7 @@ For someone who does not yet know what the system is, so "why is it built this w
 | Gaps | What the repo cannot show is listed for the user to ask their team, never guessed or scored. |
 
 Attempts store the text of missed rubric points, because true/false flags alone cannot tell a later session
-what to revisit. Not yet tried on a real repo.
+what to revisit. Early stage: going through it can be frustrating, and feedback is wanted.
 
 ## Storage
 
@@ -85,7 +85,8 @@ Ran a 6-question quiz on a small real repo (about 120 files) and changed the ski
 
 ## Open questions
 
-- Cursor packaging: verify current Cursor support for `SKILL.md` vs `.cursor/rules/*.mdc` wrapper.
+- Cursor packaging: shipped as a plugin (`.cursor-plugin/plugin.json` + `skills/`, no rules wrapper) from
+  Cursor's docs. The skill works in Cursor when installed from the public repo; the plugin route is untested.
 - Should an attempt record whether the answer was typed vs pasted? (Unreliable for the agent to detect.)
 - Question archetypes list needs tuning against real repos.
 - Later: GitHub check reading committed attempt summaries; trust model for that.
