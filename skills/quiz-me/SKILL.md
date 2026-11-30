@@ -1,6 +1,6 @@
 ---
 name: quiz-me
-description: Quiz the user on a repo, area or branch with thematic questions about architecture, scope, trade-offs and failure modes (never trivia). Builds a cached context bank, grades answers, guides with hints, and tracks per-person mastery over time. Use when the user says "quiz me", "test my understanding", "onboard me to this repo", or wants to check they can explain a change.
+description: Quiz the user on a repo, area or branch with thematic questions about architecture, scope, trade-offs and failure modes (never trivia). Includes a multi-round orientation quiz for people new to a codebase. Builds a cached context bank, grades answers, guides with hints, and tracks per-person mastery over time. Use when the user says "quiz me", "test my understanding", "onboard me to this repo", or wants to check they can explain a change.
 ---
 
 # Quiz Me
@@ -16,8 +16,11 @@ line numbers). If a question could be answered by grep, it is the wrong question
 2. Personal record: `~/.quizme/<repo-id>/attempts.jsonl` (create dir if missing).
    Context bank: `<repo>/.quizme/context/` (index.md + one file per concept).
 3. Ask the user, briefly, for anything not already stated:
-   - **Mode**: *explore* (one question at a time, they steer) or *quiz* (5-8 scored questions).
-   - **Scope**: whole repo, an area ("payments"), or the current branch vs its base.
+   - **Mode**: *explore* (one question at a time, they steer), *quiz* (5-8 scored questions) or
+     *orientation* (system-level rounds for someone new to the codebase, section 7). "Onboard me" or
+     "I'm new here" means orientation.
+   - **Scope**: whole repo, an area ("payments"), or the current branch vs its base. Orientation takes
+     only the whole repo or an area.
    - Skip questions the user already answered in their invocation.
 
 ## 2. Context bank
@@ -31,7 +34,7 @@ If the bank is missing, or lacks the chosen scope, build it before asking anythi
    ---
    id: payment-retries
    title: Payment retry flow
-   kind: flow            # architecture | flow | failure-mode | decision
+   kind: flow            # overview | architecture | flow | failure-mode | decision
    files: [src/billing/retry.ts, src/billing/queue.ts]
    stamped_sha: <current sha>
    stamped_at: <ISO date>
@@ -47,6 +50,8 @@ If the bank is missing, or lacks the chosen scope, build it before asking anythi
 5. Mention the bank is committable and useful as docs; never commit it yourself.
 
 ## 3. Choosing what to ask
+
+For explore and quiz (orientation has its own rules, section 7). Leave out `overview` concepts.
 
 - Scoped by the user -> concepts in that scope.
 - Otherwise pick by lowest mastery (see section 6); never-attempted and stale concepts count as 0.
@@ -98,9 +103,9 @@ The user may ask to skip or reveal at any point. Never reveal before they have t
 
 After each question append one line to `attempts.jsonl`:
 ```
-{"ts":"<ISO>","user":"<email>","sha":"<sha>","concept":"<id>","mode":"explore|quiz","question":"...","answer":"<summary of user's answer>","score":0.0-1.0,"hints":["nudge"],"rubric_hit":[true,false,true]}
+{"ts":"<ISO>","user":"<email>","sha":"<sha>","concept":"<id>","mode":"explore|quiz|orientation","question":"...","answer":"<summary of user's answer>","score":0.0-1.0,"hints":["nudge"],"rubric_hit":[true,false,true]}
 ```
-Never rewrite or delete past lines.
+Orientation attempts carry extra fields (section 7). Never rewrite or delete past lines.
 
 Compute mastery on demand (never store it):
 - Attempt score = rubric points hit / total, minus hint costs (nudge 0.10, pointer 0.25), floor 0; reveal = 0.
@@ -108,12 +113,67 @@ Compute mastery on demand (never store it):
 - Stale = any file in the concept changed since the SHA of the user's last attempt scoring >= 0.7:
   `git diff --name-only <sha>..HEAD`, intersected with the concept's `files`.
 - Concept never attempted = mastery 0.
+- Count only the current user's lines, and keep the two scores apart: explore/quiz mastery ignores
+  orientation attempts, and orientation mastery (same formula, `overview` concepts) uses only them.
 
 When asked "how am I doing", show per-concept mastery, flag stale ones, and suggest what to quiz next.
 
+## 7. Orientation mode
+
+For someone new to the codebase. The aim is a working picture of what the system does, not why each part
+is built the way it is. Sections 4-6 still apply except where this section says otherwise.
+
+**Overview notes.** Before round 1, make sure the bank has `kind: overview` concepts for the scope (build or
+add them as in section 2), covering:
+- what it does and for whom
+- inputs: what comes in, and from where
+- outputs: what goes out, and who or what uses it
+- triggers: requests, schedules, events
+- main parts and how they connect
+- external dependencies and where data lives
+
+List what the repo cannot tell you (a schedule or consumer defined elsewhere, say) under "Not visible from
+this repo" in `index.md`, and tell the user to ask their team. Never guess these, ask about them or score them.
+
+**Start.** Look in `attempts.jsonl` for the user's earlier orientation of the same scope.
+- None: offer a short overview first, or go straight to questions. Default to straight in.
+- One exists: say where they got to and how they did. Offer to continue (finish a part-done round, else
+  start the next) or to start again under a new `induction` id.
+
+**Rounds.** About 6 questions each, one at a time. After each round, the user chooses whether to go on.
+
+| Round | Level | Asks about |
+|---|---|---|
+| 1 | The map | purpose, inputs, outputs, triggers, main parts |
+| 2 | The paths | one request or piece of data followed end to end |
+| 3+ | What if | a dependency is down, a schedule does not run, input is bad |
+
+From round 2, use up to half the questions to revisit open points (missed, and not since recovered), worded
+differently from before. Make the rest harder where the user did well.
+
+**Questions.**
+- Stay at system level. Leave design trade-offs and internals to explore and quiz.
+- Facts that shape how someone thinks about the system are fair ("what happens without anyone asking for
+  it, and why does it matter?"). Exact values are not (cron expressions, names, paths), and no rubric
+  point may require one.
+- "I don't know yet" is a normal answer, especially in round 1. Offer the first hint without fuss.
+
+**Record.** Append the usual line with `"mode":"orientation"` plus:
+```
+"induction":"<scope>-<start date>","scope":"repo|<area>","round":1,"round_size":6,"missed":["<rubric point>"],"revisits":["<rubric point>"]
+```
+- `missed`: the text of each rubric point not hit (all of them after a reveal or skip).
+- `revisits`: the open points this question retests, copied word for word. A point is recovered when a later
+  question revisits it and does not list it in `missed`. If it is missed again, reuse the same text.
+- A round is complete when it has `round_size` lines. Work out progress from these lines; keep no other state.
+
+**What to brush up on.** At the end of each round, and whenever asked, give the score by overview concept, the
+open points, and for each one something specific to read (an overview note, doc or source file). The scores
+are for the user's own use.
+
 ## Rules
 
-- Questions are thematic: scope, trade-offs, failure modes, architecture. No trivia.
+- Questions are thematic: scope, trade-offs, failure modes, architecture. No trivia (orientation: see section 7).
 - Ground every question and rubric in code you actually read this session or in the context bank.
 - Do not modify project source. Only write under `.quizme/context/` and `~/.quizme/`.
 - The skill produces scores, never a pass/fail verdict.
