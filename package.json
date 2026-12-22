@@ -1,0 +1,20 @@
+{
+  "name": "quizme-gate",
+  "version": "0.1.0",
+  "description": "Deterministic merge gate and receipt verifier for the quiz-me skill",
+  "private": true,
+  "license": "MIT",
+  "engines": { "node": ">=20" },
+  "bin": { "quizme-gate": "dist/cli.js" },
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node build.mjs --tests && node --test .test-build/",
+    "check": "npm run typecheck && npm test && npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^20.14.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.6.0"
+  }
+}

@@ -1,0 +1,21 @@
+name: QuizMe gate
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the gate diffs commits, so it needs full history
+      - uses: ./
+        with:
+          # Set the variable QUIZME_MODE to "required" at org or repo level (Settings > Secrets and
+          # variables > Actions > Variables). A repo value overrides an org value. Default: advisory.
+          mode: ${{ vars.QUIZME_MODE || 'advisory' }}
+          min_changed_lines: ${{ vars.QUIZME_MIN_CHANGED_LINES || '0' }}

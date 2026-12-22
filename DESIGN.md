@@ -8,7 +8,7 @@ whether you can actually explain code you (or an agent) wrote or joined.
 
 | Topic | Decision |
 |---|---|
-| Purpose | Learning tool. A CI merge gate is a possible later, provocative add-on, not the product. |
+| Purpose | Learning tool. The optional GitHub merge gate (see "Merge gate" below) is an add-on, not the product. |
 | Who | Anyone who invokes it, on any repo (new joiner, author, reviewer). |
 | Pass/fail | The skill never fails anyone. It emits scores. A consumer (e.g. GitHub check) applies a threshold. |
 | Modes | **Explore**: 1 question at a time, optional user-chosen area, open-ended. **Quiz**: 5–8 questions, scored session. **Orientation**: system-level rounds for newcomers. |
@@ -83,10 +83,68 @@ Ran a 6-question quiz on a small real repo (about 120 files) and changed the ski
 - **Publishing caution:** a committed context bank is documentation, but it can also describe unfixed
   problems. Review it before pushing a public repo.
 
+## Merge gate
+
+Added as an opt-in layer; the skill itself still never passes or fails anyone. Full detail in
+[docs/github-gate.md](docs/github-gate.md).
+
+| Topic | Decision |
+|---|---|
+| Trust level | **Low stakes, high trust** for now: the quiz runs locally in the author's own AI tool and CI only verifies a committed receipt. A receipt shows a quiz was taken on this diff, not who answered. |
+| Evidence | Receipt at `.quizme/receipts/<branch-slug>.json`: hints and rubric hits per question, principle tags, diff hash. No raw answers, no stored score; CI recomputes the score with the formula above. |
+| Staleness | `diff_hash` of the diff with `.quizme/` excluded, so committing a receipt never invalidates it. Any other change makes it stale. |
+| Principles | Questions carry 1-2 of five tags (failure-modes, idempotency, security-boundaries, scale-tradeoffs, state-ownership) so a receipt shows which kinds of understanding were weak. |
+| Enforcement | Advisory by default. `mode: required` plus a required status check blocks merges; the mode can be set per repo or org through an Actions variable. A size threshold limits it to big changes. A pre-push hook gives an early local warning. |
+| Next release | **Lower-trust teams:** server-side quiz in PR comments, bring-your-own API key, independent grading, hidden rubric, optional signed receipts. Sketched in the roadmap section of the gate docs. |
+
+## Merge gate: known shortcomings
+
+The gate is a thought exercise, not a claim that quizzing authors is the right way to control what merges. It is
+shipped opt-in, advisory by default, and these are its weaknesses as it stands. Being plain about them is the point.
+
+**It does not measure what it appears to measure**
+- It proves a receipt exists for this diff, not that a person understands the change. Anyone can write the JSON by hand,
+  or let their agent take the quiz. We chose not to police provenance, which means the gate cannot tell understanding
+  from compliance.
+- The grader, the rubric and the question set all come from the author's own assistant, often the same one that wrote
+  the code. It can ask easy questions and mark itself right. Graders differ by model and skill version, so the bar is
+  not the same across authors.
+- A quiz can reward fluent explanation over sound judgment. Someone who talks well about code can still ship a bad
+  change, and someone who understands it deeply can answer a question badly.
+- Scores are only as good as the rubric points. A weak question that everyone passes looks identical to a strong one.
+
+**It can do harm even when it works**
+- Incentives: once passing is required, people optimise for passing. Expect pasted answers, agents answering for the
+  author, and a rubber-stamp culture that is worse than having no gate because it looks like assurance.
+- Friction falls unevenly. Receipts go stale on every rebase, amend or one-line review fix, so the people who iterate
+  most are re-quizzed most. Contributors without a supported AI tool, bots, web-UI edits and fork PRs cannot produce
+  receipts at all and need an escape hatch.
+- It adds a step to every large PR and a commit that is noise to reviewers.
+- It can feel like surveillance or a test of the author, which cuts against the "sherpa, not examiner" stance of the skill.
+  A required gate turns a learning tool into an exam.
+
+**Mechanics and exposure**
+- Hooks are per clone and skippable. A GitHub Actions gate can be edited or bypassed by anyone with write access unless
+  org-level rules protect it.
+- Receipts are committed: they carry the author's email, the questions (which can hint at weak spots in the code) and the
+  changed-file list. That matters on public repos. They omit answers, so a reviewer cannot see what was actually said.
+- The hash covers committed, non-`.quizme` content only. A quiz taken before the final commit is stale, and a squash or
+  rebase onto a moved base can invalidate it for reasons the author did not cause.
+- Agent-written receipts depend on the agent following the skill. The `receipt` command validates shape but cannot tell
+  whether the answers were real.
+
+**What would change our mind**
+- If advisory-mode summaries are ignored, the gate is not worth enforcing.
+- If authors learn something, the learning tool is working, whether or not the gate is on. That is the part worth keeping.
+- If a team needs a real control, it needs the server-side design (independent grader, hidden rubric, visible
+  conversation), and even that cannot prove a human typed the answers. For genuine assurance, code review and tests do
+  that job better.
+
 ## Open questions
 
 - Cursor packaging: shipped as a plugin (`.cursor-plugin/plugin.json` + `skills/`, no rules wrapper) from
   Cursor's docs. The skill works in Cursor when installed from the public repo; the plugin route is untested.
 - Should an attempt record whether the answer was typed vs pasted? (Unreliable for the agent to detect.)
 - Question archetypes list needs tuning against real repos.
-- Later: GitHub check reading committed attempt summaries; trust model for that.
+- Trust tiers: how far to take the server-side quiz (comments only, or a GitHub App with buttons), and whether
+  receipts should be signed.

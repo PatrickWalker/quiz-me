@@ -33,8 +33,9 @@ orientation).
    computed from it, never stored, and a concept is flagged stale when its files change after your last good
    attempt.
 
-The skill only produces scores. It never passes or fails anyone; a consumer such as a CI check could apply a
-threshold later.
+Questions are tagged with system-design principles (failure modes, idempotency, security boundaries, scale
+trade-offs, state ownership). The skill only produces scores. It never passes or fails anyone; a consumer such
+as the optional [GitHub merge gate](#github-merge-gate) applies a threshold.
 
 ## Install
 
@@ -129,6 +130,46 @@ else ends up under `.quizme/` in the repo, we suggest ignoring everything there 
 ```
 
 To keep the context bank local too, use `.quizme/` on its own instead.
+
+If you opt in to the [GitHub merge gate](#github-merge-gate), also allow receipts:
+
+```gitignore
+# QuizMe: share the context bank and PR receipts, nothing else
+.quizme/*
+!.quizme/context/
+!.quizme/receipts/
+```
+
+## GitHub merge gate
+
+Optional. At the end of a branch-scoped quiz, the skill can write a **receipt** to
+`.quizme/receipts/<branch-slug>.json`: the questions, hints used, which rubric points were hit, and a hash of
+the branch's diff (never your raw answers). A reusable GitHub Action recomputes the score from the receipt and
+reports it on the pull request. If the code changes after the quiz, the receipt goes stale.
+
+```yaml
+# .github/workflows/quizme-gate.yml
+on: pull_request
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: PatrickWalker/quiz-me@main
+        with: { mode: advisory }   # "required" fails the job; make it a required check to block merges
+```
+
+Start in `advisory`. To make a missing receipt fail the check, set the `QUIZME_MODE` variable to `required`
+(org or repo level) and require the check in a ruleset. To limit it to big changes, set `min_changed_lines`.
+`node dist/cli.js install-hook` adds a pre-push hook as an early reminder. A receipt shows a quiz was taken on this diff, not who answered it, so treat the gate as a
+prompt to understand the change, not as proof. This is the high-trust version; a server-side quiz with your own API
+key for lower-trust teams is planned (see the roadmap in the gate docs). Details, the receipt schema and the trust model are in
+[docs/github-gate.md](docs/github-gate.md).
+The gate is an experiment, and [DESIGN.md](DESIGN.md) lists its shortcomings honestly.
+
+Developing the gate: `npm install`, then `npm run check` (typecheck, tests, build). `dist/` is committed because
+the Action runs it directly.
 
 ## Status
 
