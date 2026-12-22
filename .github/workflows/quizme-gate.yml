@@ -1,0 +1,18 @@
+name: QuizMe gate
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the gate diffs commits, so it needs full history
+      - uses: ./
+        with:
+          mode: advisory # switch to "required" once receipts are routine

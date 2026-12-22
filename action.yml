@@ -1,0 +1,32 @@
+name: QuizMe gate
+description: Verify that the author of a pull request recorded a fresh QuizMe quiz receipt for the exact diff.
+author: PatrickWalker
+branding:
+  icon: check-circle
+  color: blue
+
+inputs:
+  min_score:
+    description: Minimum mean question score (0 to 1) for a pass.
+    required: false
+    default: '0.70'
+  min_questions:
+    description: Minimum number of answered questions in the receipt.
+    required: false
+    default: '3'
+  mode:
+    description: "advisory (report only, always exit 0) or required (fail the job on fail, stale or missing)."
+    required: false
+    default: advisory
+  receipt_dir:
+    description: Directory holding receipts, relative to the repository root.
+    required: false
+    default: .quizme/receipts
+  skip_paths:
+    description: Comma-separated globs. If every changed file matches, the gate is skipped.
+    required: false
+    default: '.quizme/**,*.md'
+
+runs:
+  using: node20
+  main: dist/action.js
