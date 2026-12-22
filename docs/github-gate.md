@@ -175,6 +175,10 @@ Be clear about what this does and does not show.
 - **Local problems in short:** the author controls the grader, rubric and file; hooks can be skipped; receipts go stale on
   every rebase or amend; contributors without a supported AI tool (and bots) cannot produce one; different models grade
   differently.
+- **Overhelpful assistants.** The skill tells the agent never to answer for the user, never to start a quiz on its own
+  (for example to satisfy a failing check), and to record a declined question as skipped. The failing-check summary and
+  the `receipt` command repeat this, since an agent often reads CI output. These are instructions, not enforcement: a
+  determined or careless agent can still ignore them. That is the main reason lower-trust teams need the server-side quiz.
 - Consider a CODEOWNERS entry for `.quizme/receipts/` if you want a human to look at receipts.
 - Receipts contain the user's git email, the questions, and the changed file list. Check that is acceptable
   before enabling the gate on a public repository.

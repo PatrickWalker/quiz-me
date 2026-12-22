@@ -62,5 +62,6 @@ test('missing/stale/fail tell the author what to do, with the receipt path', () 
   const md = renderSummaryMarkdown(r);
   assert.match(md, /### What to do/);
   assert.match(md, /\.quizme\/receipts\/feat-x\.json/);
+  assert.match(md, /AI assistants.*do not take this quiz/);
   assert.doesNotMatch(renderSummaryMarkdown(verifyReceipt(receipt, diff, DEFAULT_CONFIG)), /What to do/);
 });

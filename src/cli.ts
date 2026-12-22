@@ -118,6 +118,7 @@ function main(argv: string[]): number {
       console.log(`Wrote ${path}`);
       console.log(`${r.questionCount} question(s), score ${Math.round(r.score * 100)}%, gate would say: ${r.status}`);
       console.log('Next: commit this file and push. It does not change the diff hash.');
+      console.log('Only run this after the author has answered the questions themselves.');
       return 0;
     }
 
