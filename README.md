@@ -166,6 +166,7 @@ Start in `advisory`. To make a missing receipt fail the check, set the `QUIZME_M
 prompt to understand the change, not as proof. This is the high-trust version; a server-side quiz with your own API
 key for lower-trust teams is planned (see the roadmap in the gate docs). Details, the receipt schema and the trust model are in
 [docs/github-gate.md](docs/github-gate.md).
+The gate is an experiment, and [DESIGN.md](DESIGN.md) lists its shortcomings honestly.
 
 Developing the gate: `npm install`, then `npm run check` (typecheck, tests, build). `dist/` is committed because
 the Action runs it directly.
