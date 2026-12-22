@@ -44,11 +44,15 @@ export interface GateConfig {
   mode: Mode;
   /** Glob patterns. If every changed file matches one, the gate is skipped. */
   skipPaths: string[];
+  /** Quiz only changes of at least this many changed lines (in non-skipped files). 0 = always. */
+  minChangedLines: number;
 }
 
 export interface DiffInfo {
   diffHash: string;
   changedFiles: string[];
+  /** Added + deleted lines per changed file (binary files count 0). */
+  fileLines?: Record<string, number>;
 }
 
 export interface Reason {
@@ -70,6 +74,8 @@ export interface VerifyResult {
   reasons: Reason[];
   config: GateConfig;
   currentDiffHash: string;
+  /** Where the receipt is expected, for the "what to do" hint. */
+  receiptPath?: string;
   receipt?: { user: string; branch: string; createdAt: string; codeSha: string; diffHash: string };
 }
 
@@ -78,4 +84,5 @@ export const DEFAULT_CONFIG: GateConfig = {
   minQuestions: 3,
   mode: 'advisory',
   skipPaths: ['.quizme/**', '*.md'],
+  minChangedLines: 0,
 };

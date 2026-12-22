@@ -56,3 +56,11 @@ test('skip glob semantics', () => {
   assert.ok(!matchesAny('src/app.ts', p));
   assert.ok(!matchesAny('src/notes.md.ts', p));
 });
+
+test('missing/stale/fail tell the author what to do, with the receipt path', () => {
+  const r = { ...verifyReceipt(null, diff, DEFAULT_CONFIG), receiptPath: '.quizme/receipts/feat-x.json' };
+  const md = renderSummaryMarkdown(r);
+  assert.match(md, /### What to do/);
+  assert.match(md, /\.quizme\/receipts\/feat-x\.json/);
+  assert.doesNotMatch(renderSummaryMarkdown(verifyReceipt(receipt, diff, DEFAULT_CONFIG)), /What to do/);
+});

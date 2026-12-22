@@ -8,7 +8,7 @@ whether you can actually explain code you (or an agent) wrote or joined.
 
 | Topic | Decision |
 |---|---|
-| Purpose | Learning tool. A CI merge gate is a possible later, provocative add-on, not the product. |
+| Purpose | Learning tool. The optional GitHub merge gate (see "Merge gate" below) is an add-on, not the product. |
 | Who | Anyone who invokes it, on any repo (new joiner, author, reviewer). |
 | Pass/fail | The skill never fails anyone. It emits scores. A consumer (e.g. GitHub check) applies a threshold. |
 | Modes | **Explore**: 1 question at a time, optional user-chosen area, open-ended. **Quiz**: 5–8 questions, scored session. **Orientation**: system-level rounds for newcomers. |
@@ -83,10 +83,25 @@ Ran a 6-question quiz on a small real repo (about 120 files) and changed the ski
 - **Publishing caution:** a committed context bank is documentation, but it can also describe unfixed
   problems. Review it before pushing a public repo.
 
+## Merge gate
+
+Added as an opt-in layer; the skill itself still never passes or fails anyone. Full detail in
+[docs/github-gate.md](docs/github-gate.md).
+
+| Topic | Decision |
+|---|---|
+| Trust level | **Low stakes, high trust** for now: the quiz runs locally in the author's own AI tool and CI only verifies a committed receipt. A receipt shows a quiz was taken on this diff, not who answered. |
+| Evidence | Receipt at `.quizme/receipts/<branch-slug>.json`: hints and rubric hits per question, principle tags, diff hash. No raw answers, no stored score; CI recomputes the score with the formula above. |
+| Staleness | `diff_hash` of the diff with `.quizme/` excluded, so committing a receipt never invalidates it. Any other change makes it stale. |
+| Principles | Questions carry 1-2 of five tags (failure-modes, idempotency, security-boundaries, scale-tradeoffs, state-ownership) so a receipt shows which kinds of understanding were weak. |
+| Enforcement | Advisory by default. `mode: required` plus a required status check blocks merges; the mode can be set per repo or org through an Actions variable. A size threshold limits it to big changes. A pre-push hook gives an early local warning. |
+| Next release | **Lower-trust teams:** server-side quiz in PR comments, bring-your-own API key, independent grading, hidden rubric, optional signed receipts. Sketched in the roadmap section of the gate docs. |
+
 ## Open questions
 
 - Cursor packaging: shipped as a plugin (`.cursor-plugin/plugin.json` + `skills/`, no rules wrapper) from
   Cursor's docs. The skill works in Cursor when installed from the public repo; the plugin route is untested.
 - Should an attempt record whether the answer was typed vs pasted? (Unreliable for the agent to detect.)
 - Question archetypes list needs tuning against real repos.
-- Later: GitHub check reading committed attempt summaries; trust model for that.
+- Trust tiers: how far to take the server-side quiz (comments only, or a GitHub App with buttons), and whether
+  receipts should be signed.

@@ -35,5 +35,11 @@ export function computeDiffHash(baseSha: string, headSha: string, cwd?: string):
     .split('\0')
     .filter(Boolean)
     .sort();
-  return { diffHash: createHash('sha256').update(diff).digest('hex'), changedFiles: names };
+  const fileLines: Record<string, number> = {};
+  const numstat = git(['diff', '--numstat', '-z', '--no-renames', baseSha, headSha, '--', '.', EXCLUDE], cwd).toString('utf8');
+  for (const rec of numstat.split('\0').filter(Boolean)) {
+    const [add, del, ...path] = rec.split('\t');
+    fileLines[path.join('\t')] = (Number(add) || 0) + (Number(del) || 0); // binary files show "-"
+  }
+  return { diffHash: createHash('sha256').update(diff).digest('hex'), changedFiles: names, fileLines };
 }

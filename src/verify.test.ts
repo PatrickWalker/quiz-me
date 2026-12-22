@@ -102,3 +102,18 @@ test('one non-skipped file is enough to require a receipt', () => {
   const mixed: DiffInfo = { diffHash: 'd'.repeat(64), changedFiles: ['README.md', 'src/x.ts'] };
   assert.equal(verifyReceipt(null, mixed, config).status, 'missing');
 });
+
+test('small changes are skipped when min_changed_lines is set; big ones are not', () => {
+  const sized: DiffInfo = { diffHash: 'd'.repeat(64), changedFiles: ['src/x.ts', 'README.md'], fileLines: { 'src/x.ts': 12, 'README.md': 500 } };
+  const cfg = { ...config, minChangedLines: 50 };
+  const small = verifyReceipt(null, sized, cfg);
+  assert.equal(small.status, 'skipped'); // README lines do not count
+  assert.match(small.reasons[0]!.message, /12 changed line/);
+  const big = verifyReceipt(null, { ...sized, fileLines: { 'src/x.ts': 80, 'README.md': 1 } }, cfg);
+  assert.equal(big.status, 'missing');
+});
+
+test('min_changed_lines of 0 never skips on size', () => {
+  const sized: DiffInfo = { diffHash: 'd'.repeat(64), changedFiles: ['src/x.ts'], fileLines: { 'src/x.ts': 1 } };
+  assert.equal(verifyReceipt(null, sized, config).status, 'missing');
+});

@@ -28,6 +28,9 @@ function main(): number {
   const minQuestions = Number(input('min_questions', String(DEFAULT_CONFIG.minQuestions)));
   if (!Number.isFinite(minScore) || !Number.isFinite(minQuestions)) return fail('min_score and min_questions must be numbers.');
 
+  const minChangedLines = Number(input('min_changed_lines', '0'));
+  if (!Number.isFinite(minChangedLines)) return fail('min_changed_lines must be a number.');
+
   const result = runGate({
     baseRef: pr.base.sha,
     headRef: pr.head.sha,
@@ -37,6 +40,7 @@ function main(): number {
       minScore,
       minQuestions,
       mode,
+      minChangedLines,
       skipPaths: input('skip_paths', DEFAULT_CONFIG.skipPaths.join(',')).split(',').map((s) => s.trim()).filter(Boolean),
     },
   });

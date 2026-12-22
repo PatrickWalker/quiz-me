@@ -53,12 +53,20 @@ export function verifyReceipt(
   };
 
   const files = currentDiff.changedFiles;
-  if (files.length === 0 || files.every((f) => matchesAny(f, config.skipPaths))) {
+  const reviewable = files.filter((f) => !matchesAny(f, config.skipPaths));
+  if (reviewable.length === 0) {
     const why =
       files.length === 0
         ? 'No reviewable changes.'
         : `All ${files.length} changed file(s) match skip_paths (${config.skipPaths.join(', ')}).`;
     return { ...base, status: 'skipped', reasons: [{ code: 'skipped', message: why }] };
+  }
+  if (config.minChangedLines > 0 && currentDiff.fileLines) {
+    const lines = reviewable.reduce((n, f) => n + (currentDiff.fileLines![f] ?? 0), 0);
+    if (lines < config.minChangedLines) {
+      const why = `Small change: ${lines} changed line(s) in reviewable files; a quiz is needed from ${config.minChangedLines}.`;
+      return { ...base, status: 'skipped', reasons: [{ code: 'skipped', message: why }] };
+    }
   }
 
   if (!receipt) {

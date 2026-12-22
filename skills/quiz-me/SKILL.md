@@ -141,9 +141,13 @@ the user decides, and never commit it yourself. Write `<repo>/.quizme/receipts/<
 
 Stamp the code fields from the tool, not from memory. The work must be committed first; uncommitted changes are
 not in the hash.
-- If `dist/cli.js` exists in this plugin (two directories above this file), run, in the repo,
-  `node <path>/dist/cli.js hash --base <base-ref>`. It prints `base_sha`, `code_sha`, `diff_hash`, `changed_files`.
-- If it is not built, compute them directly: `base_sha` = `git merge-base <base-ref> HEAD`, `code_sha` =
+- **Preferred.** If `dist/cli.js` exists in this plugin (two directories above this file), write the session's
+  questions as JSON to a scratch file outside the repo: a list of
+  `{"id","principles","question","hints","rubric_hit"}`. Then run, in the repo,
+  `node <path>/dist/cli.js receipt --base <base-ref> --questions <file>`. It stamps the hashes, rejects unknown
+  hint or principle names, drops any other field (such as `answer`), and writes the receipt. If it reports an error,
+  fix the JSON and run it again; do not hand-edit the receipt.
+- **Fallback, CLI not built.** Write the receipt yourself and compute the code fields directly: `base_sha` = `git merge-base <base-ref> HEAD`, `code_sha` =
   `git rev-parse HEAD`, `diff_hash` = sha256 hex of
   `git diff --binary --no-ext-diff --no-color --no-renames --full-index --src-prefix=a/ --dst-prefix=b/ <base_sha> <code_sha> -- . ':!.quizme'`,
   and `changed_files` = the sorted output of

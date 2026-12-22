@@ -9,8 +9,12 @@ used). The gate recomputes the score from those facts and applies the thresholds
 
 ## Flow
 
+This is the **high-trust, local** design: the quiz runs in the author's own AI coding tool, and CI only verifies
+the evidence. For lower-trust teams see [Roadmap](#roadmap-lower-trust-teams-server-side-quiz).
+
 1. Author finishes the branch and commits the code.
-2. Author runs a branch-scoped `quiz`. At the end the skill offers to write `.quizme/receipts/<branch-slug>.json`.
+2. Author runs a branch-scoped `quiz`. At the end the skill offers to write `.quizme/receipts/<branch-slug>.json`
+   (it runs `quizme-gate receipt`, which stamps the hashes and validates the questions).
 3. Author commits the receipt and pushes. Committing it does not change the diff hash.
 4. On `pull_request`, the Action recomputes the diff hash from the PR's base and head commits, finds the receipt,
    recomputes the score, and writes a table to the job's Step Summary.
@@ -109,11 +113,26 @@ jobs:
 | `min_questions` | `3` | Minimum questions in the receipt |
 | `mode` | `advisory` | `advisory` always exits 0; `required` exits 1 on fail, stale or missing |
 | `receipt_dir` | `.quizme/receipts` | Where receipts live |
+| `min_changed_lines` | `0` | Only require a quiz when files outside `skip_paths` changed by at least this many lines (added + deleted). `0` means always |
 | `skip_paths` | `.quizme/**,*.md` | Comma-separated globs; skip when all changed files match |
 
 The Action uses `pull_request.base.sha`, `pull_request.head.sha` and `pull_request.head.ref` from the event
 payload. Receipts are read from the checked-out tree. `dist/` is committed so the Action runs without a build
 step; rebuild with `npm run build` after changing `src/`.
+
+### Making it block (repo or org level)
+
+A missing receipt is only a warning in `advisory` mode. To make it fail the check:
+
+1. Set `mode: required`. To flip it without editing workflows, read it from a variable:
+   `mode: ${{ vars.QUIZME_MODE || 'advisory' }}` (as this repo's workflow does). Define `QUIZME_MODE=required` as an
+   **organization** variable to cover every repo, or as a **repository** variable to override the org value for one repo.
+   `QUIZME_MIN_CHANGED_LINES` works the same way for the size threshold.
+2. Make the job a **required status check**: repo Settings > Rules > Rulesets (or branch protection) > "Require status
+   checks to pass" > add the `gate` job. At org level, an organization ruleset can require it across many repos
+   (and, on plans that have them, a required workflow).
+
+Without step 2 a failing check is red but still mergeable.
 
 ## CLI
 
@@ -122,9 +141,23 @@ node dist/cli.js hash --base origin/main
 node dist/cli.js verify --base origin/main --head HEAD --branch my-branch --mode required
 ```
 
-`hash` prints `base_sha`, `code_sha`, `diff_hash`, `changed_files` as JSON so the skill can stamp a receipt.
+`receipt --base <ref> --questions <file|->` takes the session's questions as JSON, stamps the code fields, rejects
+unknown hint or principle names, drops any other field (such as a raw `answer`) and writes
+`.quizme/receipts/<branch-slug>.json`. This is what the skill runs, so agents never hand-write the JSON.
+
+`hash` prints `base_sha`, `code_sha`, `diff_hash`, `changed_files` as JSON.
 `verify` prints the Markdown report (`--json` for raw output) and exits 1 only in `required` mode on a blocking
 status.
+
+### Pre-push hook
+
+`node dist/cli.js install-hook` writes a `pre-push` hook (it respects `core.hooksPath`) that runs `pre-push`: the same
+check as CI, in required mode, with no LLM. A push of a branch with a missing, stale or failing receipt is refused with
+the steps to fix it. It skips the default branch and detached HEADs. Bypass once with `QUIZME_SKIP=1 git push` or
+`--no-verify`. Thresholds can be set with `QUIZME_MIN_SCORE`, `QUIZME_MIN_QUESTIONS` and `QUIZME_MIN_LINES`.
+
+Limits: the hook is per clone, skippable, and absent from GUI clients, web-UI edits and bots. It is a reminder at the
+moment it is cheapest to act. CI is the gate.
 
 ## Trust model
 
@@ -139,6 +172,48 @@ Be clear about what this does and does not show.
   and only then consider `required`. Do not use it as a security or compliance control.
 - Reviewers can read the committed receipt: the questions, which hints were needed, and which principles were
   weak. That is more useful than the number.
+- **Local problems in short:** the author controls the grader, rubric and file; hooks can be skipped; receipts go stale on
+  every rebase or amend; contributors without a supported AI tool (and bots) cannot produce one; different models grade
+  differently.
 - Consider a CODEOWNERS entry for `.quizme/receipts/` if you want a human to look at receipts.
 - Receipts contain the user's git email, the questions, and the changed file list. Check that is acceptable
   before enabling the gate on a public repository.
+
+## Roadmap: lower-trust teams (server-side quiz)
+
+Not built yet. The current design is deliberately **low stakes, high trust**: it assumes authors act in good faith and
+want the prompt. Teams that cannot assume that need the questions, rubric and grading to move out of the author's reach.
+
+**Shape**
+- The quiz runs in CI or a small hosted service, not in the author's tool. A `pull_request` job decides whether the change
+  is big enough, sets a required `quizme` commit status to pending, and posts the first question as a PR comment.
+- The author answers by replying to the comment. An `issue_comment` workflow checks the commenter is the PR author, grades
+  the answer, replies with feedback or a hint (nudge, pointer, reveal), asks the next question, and finally sets the status
+  to success or failure using the same scoring code as today (`computeQuestionScore`, `verifyReceipt`).
+- A new push gives a new head commit, so the status is pending again. A passed quiz can carry forward when the diff hash
+  is unchanged.
+
+**Bring your own key.** Writing and grading questions needs an LLM, so the team supplies the key, for example an
+`ANTHROPIC_API_KEY` repo or org secret (or their own provider behind the same interface). We never hold keys or run
+anything on the team's behalf. Cost is roughly a few cents per quizzed PR, and a size threshold keeps it to big changes.
+
+**What it buys**
+- Independent grader and hidden rubric: the author's own agent cannot write easy questions or mark itself right.
+- The conversation is visible on the PR, including the answers (receipts omit them).
+- Works for authors with no supported AI tool, and for fork PRs, since `issue_comment` runs in the base repo.
+
+**Design constraints**
+- The rubric must not be readable by the author: encrypt state with a secret, or regrade each answer against the diff.
+- `issue_comment` has secrets. It must read the diff through the API and never check out or run PR code.
+- GitHub has no text-input button on a PR; replies are comments. Check-run buttons ("Start quiz", "Hint") need a GitHub
+  App and are optional.
+- Without an app, a repo writer can still edit the workflow or set the status by hand. Org rulesets and required
+  workflows close most of that; a hosted GitHub App closes the rest.
+- It still proves the reply came from the author's account, not that a human typed it.
+
+**Also deferred: signed receipts.** Sign the receipt with the author's git signing key and have CI check it against keys
+registered for the PR author. This stops one person forging a receipt in another's name, not the key holder's own agent,
+and needs somewhere to keep allowed keys, so it belongs with this release.
+
+Both paths would write the same `quizme` status, so a team can run local receipts for most repos and the server-side quiz
+where trust is lower.

@@ -160,8 +160,11 @@ jobs:
         with: { mode: advisory }   # "required" fails the job; make it a required check to block merges
 ```
 
-Start in `advisory`. A receipt shows a quiz was taken on this diff, not who answered it, so treat the gate as a
-prompt to understand the change, not as proof. Details, the receipt schema and the trust model are in
+Start in `advisory`. To make a missing receipt fail the check, set the `QUIZME_MODE` variable to `required`
+(org or repo level) and require the check in a ruleset. To limit it to big changes, set `min_changed_lines`.
+`node dist/cli.js install-hook` adds a pre-push hook as an early reminder. A receipt shows a quiz was taken on this diff, not who answered it, so treat the gate as a
+prompt to understand the change, not as proof. This is the high-trust version; a server-side quiz with your own API
+key for lower-trust teams is planned (see the roadmap in the gate docs). Details, the receipt schema and the trust model are in
 [docs/github-gate.md](docs/github-gate.md).
 
 Developing the gate: `npm install`, then `npm run check` (typecheck, tests, build). `dist/` is committed because

@@ -36,6 +36,17 @@ export function renderSummaryMarkdown(r: VerifyResult): string {
     for (const reason of r.reasons) out.push(`- **${reason.code}**: ${cell(reason.message)}`);
   }
 
+  if (r.status === 'missing' || r.status === 'stale' || r.status === 'fail') {
+    out.push(
+      '',
+      '### What to do',
+      '',
+      '1. In your AI coding tool, run the **quiz-me** skill: quiz mode, scope "current branch".',
+      '2. Accept the offer to write a receipt (or run `quizme-gate receipt`).',
+      `3. Commit \`${r.receiptPath ?? '.quizme/receipts/<branch-slug>.json'}\` and push.`,
+    );
+  }
+
   if (r.config.mode === 'advisory' && (r.status === 'fail' || r.status === 'stale' || r.status === 'missing')) {
     out.push('', '> Advisory mode: this result does not block merging.');
   }

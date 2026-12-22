@@ -22,6 +22,10 @@ inputs:
     description: Directory holding receipts, relative to the repository root.
     required: false
     default: .quizme/receipts
+  min_changed_lines:
+    description: Only require a quiz for changes of at least this many changed lines (in files not matched by skip_paths). 0 means always.
+    required: false
+    default: '0'
   skip_paths:
     description: Comma-separated globs. If every changed file matches, the gate is skipped.
     required: false

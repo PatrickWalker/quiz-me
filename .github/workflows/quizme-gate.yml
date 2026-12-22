@@ -15,4 +15,7 @@ jobs:
           fetch-depth: 0 # the gate diffs commits, so it needs full history
       - uses: ./
         with:
-          mode: advisory # switch to "required" once receipts are routine
+          # Set the variable QUIZME_MODE to "required" at org or repo level (Settings > Secrets and
+          # variables > Actions > Variables). A repo value overrides an org value. Default: advisory.
+          mode: ${{ vars.QUIZME_MODE || 'advisory' }}
+          min_changed_lines: ${{ vars.QUIZME_MIN_CHANGED_LINES || '0' }}

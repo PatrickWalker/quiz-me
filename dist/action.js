@@ -28,7 +28,13 @@ function computeDiffHash(baseSha, headSha, cwd) {
   const pin = ["--no-ext-diff", "--no-color", "--no-renames", "--full-index", "--src-prefix=a/", "--dst-prefix=b/"];
   const diff = git(["diff", "--binary", ...pin, baseSha, headSha, "--", ".", EXCLUDE], cwd);
   const names = git(["diff", "--name-only", "-z", "--no-renames", baseSha, headSha, "--", ".", EXCLUDE], cwd).toString("utf8").split("\0").filter(Boolean).sort();
-  return { diffHash: (0, import_node_crypto.createHash)("sha256").update(diff).digest("hex"), changedFiles: names };
+  const fileLines = {};
+  const numstat = git(["diff", "--numstat", "-z", "--no-renames", baseSha, headSha, "--", ".", EXCLUDE], cwd).toString("utf8");
+  for (const rec of numstat.split("\0").filter(Boolean)) {
+    const [add, del, ...path] = rec.split("	");
+    fileLines[path.join("	")] = (Number(add) || 0) + (Number(del) || 0);
+  }
+  return { diffHash: (0, import_node_crypto.createHash)("sha256").update(diff).digest("hex"), changedFiles: names, fileLines };
 }
 
 // src/glob.ts
@@ -115,9 +121,17 @@ function verifyReceipt(receipt, currentDiff, config) {
     perPrinciple: {}
   };
   const files = currentDiff.changedFiles;
-  if (files.length === 0 || files.every((f) => matchesAny(f, config.skipPaths))) {
+  const reviewable = files.filter((f) => !matchesAny(f, config.skipPaths));
+  if (reviewable.length === 0) {
     const why = files.length === 0 ? "No reviewable changes." : `All ${files.length} changed file(s) match skip_paths (${config.skipPaths.join(", ")}).`;
     return { ...base, status: "skipped", reasons: [{ code: "skipped", message: why }] };
+  }
+  if (config.minChangedLines > 0 && currentDiff.fileLines) {
+    const lines = reviewable.reduce((n, f) => n + (currentDiff.fileLines[f] ?? 0), 0);
+    if (lines < config.minChangedLines) {
+      const why = `Small change: ${lines} changed line(s) in reviewable files; a quiz is needed from ${config.minChangedLines}.`;
+      return { ...base, status: "skipped", reasons: [{ code: "skipped", message: why }] };
+    }
   }
   if (!receipt) {
     return {
@@ -207,7 +221,9 @@ function runGate(o) {
   const base = resolveMergeBase(o.baseRef, head, o.cwd);
   const diff = computeDiffHash(base, head, o.cwd);
   const receipt = findReceipt((0, import_node_path.join)(o.cwd ?? ".", o.receiptDir), o.branch);
-  return verifyReceipt(receipt, diff, o.config);
+  const result = verifyReceipt(receipt, diff, o.config);
+  const slug = o.branch ? branchSlug(o.branch) : "<branch-slug>";
+  return { ...result, receiptPath: `${o.receiptDir.replace(/\/+$/, "")}/${slug}.json` };
 }
 
 // src/summary.ts
@@ -241,6 +257,16 @@ function renderSummaryMarkdown(r) {
     out.push("", "### Details", "");
     for (const reason of r.reasons) out.push(`- **${reason.code}**: ${cell(reason.message)}`);
   }
+  if (r.status === "missing" || r.status === "stale" || r.status === "fail") {
+    out.push(
+      "",
+      "### What to do",
+      "",
+      '1. In your AI coding tool, run the **quiz-me** skill: quiz mode, scope "current branch".',
+      "2. Accept the offer to write a receipt (or run `quizme-gate receipt`).",
+      `3. Commit \`${r.receiptPath ?? ".quizme/receipts/<branch-slug>.json"}\` and push.`
+    );
+  }
   if (r.config.mode === "advisory" && (r.status === "fail" || r.status === "stale" || r.status === "missing")) {
     out.push("", "> Advisory mode: this result does not block merging.");
   }
@@ -252,7 +278,8 @@ var DEFAULT_CONFIG = {
   minScore: 0.7,
   minQuestions: 3,
   mode: "advisory",
-  skipPaths: [".quizme/**", "*.md"]
+  skipPaths: [".quizme/**", "*.md"],
+  minChangedLines: 0
 };
 
 // src/action.ts
@@ -277,6 +304,8 @@ function main() {
   const minScore = Number(input("min_score", String(DEFAULT_CONFIG.minScore)));
   const minQuestions = Number(input("min_questions", String(DEFAULT_CONFIG.minQuestions)));
   if (!Number.isFinite(minScore) || !Number.isFinite(minQuestions)) return fail("min_score and min_questions must be numbers.");
+  const minChangedLines = Number(input("min_changed_lines", "0"));
+  if (!Number.isFinite(minChangedLines)) return fail("min_changed_lines must be a number.");
   const result = runGate({
     baseRef: pr.base.sha,
     headRef: pr.head.sha,
@@ -286,6 +315,7 @@ function main() {
       minScore,
       minQuestions,
       mode,
+      minChangedLines,
       skipPaths: input("skip_paths", DEFAULT_CONFIG.skipPaths.join(",")).split(",").map((s) => s.trim()).filter(Boolean)
     }
   });

@@ -52,5 +52,7 @@ export function runGate(o: RunOptions): VerifyResult {
   const base = resolveMergeBase(o.baseRef, head, o.cwd);
   const diff = computeDiffHash(base, head, o.cwd);
   const receipt = findReceipt(join(o.cwd ?? '.', o.receiptDir), o.branch);
-  return verifyReceipt(receipt, diff, o.config);
+  const result = verifyReceipt(receipt, diff, o.config);
+  const slug = o.branch ? branchSlug(o.branch) : '<branch-slug>';
+  return { ...result, receiptPath: `${o.receiptDir.replace(/\/+$/, '')}/${slug}.json` };
 }
