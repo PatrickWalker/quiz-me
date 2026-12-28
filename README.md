@@ -164,8 +164,8 @@ Start in `advisory`. To make a missing receipt fail the check, set the `QUIZME_M
 (org or repo level) and require the check in a ruleset. To limit it to big changes, set `min_changed_lines`.
 `node dist/cli.js install-hook` adds a pre-push hook as an early reminder. A receipt shows a quiz was taken on this diff, not who answered it, so treat the gate as a
 prompt to understand the change, not as proof. This is the high-trust version; a server-side quiz with your own API
-key for lower-trust teams is planned (see the roadmap in the gate docs). Details, the receipt schema and the trust model are in
-[docs/github-gate.md](docs/github-gate.md).
+key for lower-trust teams is planned (see the roadmap in the gate docs). Details, the receipt schema, receipt
+lifecycle, an optional assistant nudge, and the trust model are in [docs/github-gate.md](docs/github-gate.md).
 The gate is an experiment, and [DESIGN.md](DESIGN.md) lists its shortcomings honestly.
 
 Developing the gate: `npm install`, then `npm run check` (typecheck, tests, build). `dist/` is committed because

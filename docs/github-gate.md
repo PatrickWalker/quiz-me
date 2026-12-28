@@ -87,6 +87,19 @@ diff_hash = sha256( git diff --binary --no-ext-diff --no-color --no-renames --fu
 - The CI job needs full history (`fetch-depth: 0`) to find the merge base.
 - Only committed content is hashed. Commit before you quiz.
 
+## Receipt lifecycle
+
+Committed receipts in `.quizme/receipts/` land on `main` when a PR merges, and they accumulate. The gate only
+reads the active PR branch's receipt (the matching slug, or a file whose `branch` field matches), so older
+files are leftover evidence. After a branch merges they can be pruned: by hand, on a schedule, or with a
+lightweight cleanup step. Leave a receipt in place while its PR is still open.
+
+A one-line review fix, an amend, or a rebase that changes the diff marks the receipt `stale`. That is by
+design: the receipt is for this exact diff. In `advisory` mode a stale receipt is a visible signal to the
+reviewer, and the job still exits 0. In `required` mode the practical flow is to quiz once the change has
+settled, or to re-quiz before the final merge. Re-quizzing after every comment works, and it is the friction
+the design notes already name.
+
 ## Using the Action
 
 ```yaml
@@ -158,6 +171,20 @@ the steps to fix it. It skips the default branch and detached HEADs. Bypass once
 
 Limits: the hook is per clone, skippable, and absent from GUI clients, web-UI edits and bots. It is a reminder at the
 moment it is cheapest to act. CI is the gate.
+
+## Optional assistant nudge
+
+The skill waits to be asked. If you want a reminder at the moment a branch is about to be pushed or opened as a
+PR, add two lines to the repo's assistant instructions (`CLAUDE.md`, or a Cursor rule under `.cursor/rules`):
+
+```
+Before pushing or opening a PR on a meaningful change, offer a branch-scoped /quiz-me.
+Wait for the user to say yes; never start the quiz yourself.
+```
+
+This belongs in repo instructions so each repo can opt in, and so the reminder stays out of unrelated work
+mid-flow. `SKILL.md` keeps the rule never to start a quiz on its own; the snippet only asks the assistant to
+offer, and to wait.
 
 ## Trust model
 
