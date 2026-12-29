@@ -1,6 +1,6 @@
 import { appendFileSync, readFileSync } from 'node:fs';
 import { runGate } from './gate';
-import { renderSummaryMarkdown } from './summary';
+import { renderErrorSummary, renderSummaryMarkdown } from './summary';
 import { DEFAULT_CONFIG, type Mode } from './types';
 
 function input(name: string, fallback: string): string {
@@ -50,6 +50,9 @@ function main(): number {
     // Environment problems (for example a shallow checkout with no base commit) are not a verdict on the
     // PR. Advisory mode must never fail the job over them; required mode still does.
     const msg = `QuizMe gate could not compute the diff: ${e instanceof Error ? e.message : String(e)}. Check that checkout uses fetch-depth: 0.`;
+    const md = renderErrorSummary(msg, mode);
+    if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);
+    else console.log(md);
     if (mode === 'advisory') {
       console.log(`::warning::${msg.replace(/\r?\n/g, ' ')}`);
       return 0;

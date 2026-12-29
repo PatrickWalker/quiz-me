@@ -65,3 +65,12 @@ test('missing/stale/fail tell the author what to do, with the receipt path', () 
   assert.match(md, /AI assistants.*do not take this quiz/);
   assert.doesNotMatch(renderSummaryMarkdown(verifyReceipt(receipt, diff, DEFAULT_CONFIG)), /What to do/);
 });
+
+test('error summary says it is a technical error and notes advisory mode', async () => {
+  const { renderErrorSummary } = await import('./summary');
+  const a = renderErrorSummary('bad object\nabc', 'advisory');
+  assert.match(a, /COULD NOT RUN/);
+  assert.match(a, /not a quiz result/);
+  assert.match(a, /Advisory mode/);
+  assert.doesNotMatch(renderErrorSummary('x', 'required'), /Advisory mode/);
+});
