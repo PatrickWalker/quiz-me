@@ -35,6 +35,26 @@ function computeDiffHash(baseSha, headSha, cwd) {
   }
   return { diffHash: (0, import_node_crypto.createHash)("sha256").update(diff).digest("hex"), changedFiles: names, fileLines };
 }
+function staleBaseWarning(baseRef, cwd) {
+  const m = /^([^/]+)\/(.+)$/.exec(baseRef);
+  if (!m) return null;
+  const [, remote, branch] = m;
+  let remoteSha;
+  let localSha;
+  try {
+    const out = (0, import_node_child_process.execFileSync)("git", ["ls-remote", remote, `refs/heads/${branch}`], {
+      cwd,
+      timeout: 8e3,
+      stdio: ["ignore", "pipe", "ignore"]
+    }).toString();
+    remoteSha = out.split(/\s+/)[0] ?? "";
+    localSha = resolveSha(baseRef, cwd);
+  } catch {
+    return null;
+  }
+  if (!remoteSha || remoteSha === localSha) return null;
+  return `warning: ${baseRef} (${localSha.slice(0, 7)}) differs from ${remote}'s ${branch} (${remoteSha.slice(0, 7)}). Run \`git fetch ${remote}\` first: a stale base can give a different diff hash from CI's.`;
+}
 
 // src/gate.ts
 var import_node_fs = require("node:fs");
@@ -458,6 +478,8 @@ function main(argv) {
     case "receipt": {
       const baseRef = need(flags, "base");
       const src = need(flags, "questions");
+      const drift = staleBaseWarning(baseRef);
+      if (drift) console.error(drift);
       const questions = JSON.parse((0, import_node_fs4.readFileSync)(src === "-" ? 0 : src, "utf8"));
       const head = resolveSha("HEAD");
       const baseSha = resolveMergeBase(baseRef, head);

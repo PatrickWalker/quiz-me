@@ -54,3 +54,25 @@ export function renderSummaryMarkdown(r: VerifyResult): string {
   }
   return out.join('\n') + '\n';
 }
+
+/**
+ * Step Summary for a technical error (for example the base commit is missing from a shallow checkout).
+ * This is not a verdict about the author or the quiz, so it says so, and it is written in both modes so
+ * a reviewer never sees a bare green tick with no table.
+ */
+export function renderErrorSummary(message: string, mode: 'advisory' | 'required'): string {
+  const out = [
+    '## QuizMe gate: ⚙️ COULD NOT RUN',
+    '',
+    '| Check | Result |',
+    '|---|---|',
+    '| Status | **⚙️ COULD NOT RUN** (technical error, not a quiz result) |',
+    `| Mode | ${mode} |`,
+    '',
+    `**What happened:** ${message.replace(/\r?\n/g, ' ')}`,
+    '',
+    'This says nothing about whether the author took or passed a quiz. Fix the workflow (check that the checkout uses `fetch-depth: 0`) and re-run the job.',
+  ];
+  if (mode === 'advisory') out.push('', '> Advisory mode: this result does not block merging.');
+  return out.join('\n') + '\n';
+}

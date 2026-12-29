@@ -133,6 +133,16 @@ shipped opt-in, advisory by default, and these are its weaknesses as it stands. 
 - Agent-written receipts depend on the agent following the skill. The `receipt` command validates shape but cannot tell
   whether the answers were real.
 
+**Gaps found while dogfooding the gate on itself**
+- The workflow runs the Action from the PR's own checkout (`uses: ./`), so a contributor with write access can edit the
+  grader along with the change. A check that `dist/` matches `src/` does not help: they can change both. Pin the Action to
+  a trusted ref, or use an org-level required workflow, if that matters.
+- Receipt files are named by a lossy branch slug, so `feature/login` and `feature-login` share a file. It fails safe
+  (the diff hash differs, so the result is stale), but receipts can overwrite each other.
+- A technical error (such as a shallow checkout with no base commit) is not a quiz result. It is reported as "could
+  not run" with a Step Summary, a warning in advisory mode and a failure in required mode.
+- Exempting bots or dependency bumps is configuration only (`skip_paths` plus `min_changed_lines`); there is no per-actor rule.
+
 **What would change our mind**
 - If advisory-mode summaries are ignored, the gate is not worth enforcing.
 - If authors learn something, the learning tool is working, whether or not the gate is on. That is the part worth keeping.

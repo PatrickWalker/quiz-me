@@ -86,6 +86,8 @@ diff_hash = sha256( git diff --binary --no-ext-diff --no-color --no-renames --fu
   moves on. Rebasing onto new base changes in the diff will make a receipt stale, which is intended.
 - The CI job needs full history (`fetch-depth: 0`) to find the merge base.
 - Only committed content is hashed. Commit before you quiz.
+- Run `git fetch` before the quiz. The `receipt` command asks the remote where the base branch is and warns if your
+  local `origin/main` is behind. A stale base can give a different merge base, and so a different hash from CI's.
 
 ## Receipt lifecycle
 
@@ -146,6 +148,22 @@ A missing receipt is only a warning in `advisory` mode. To make it fail the chec
    (and, on plans that have them, a required workflow).
 
 Without step 2 a failing check is red but still mergeable.
+
+### Dependency-bump and bot PRs
+
+A bot PR that touches `package.json` and a lockfile has no author to quiz, so in `required` mode the gate reports
+`missing`. `skip_paths` alone is not enough: the gate is skipped only when **every** changed file matches, so a
+2-line `package.json` change still demands a receipt. Combine the two settings:
+
+```yaml
+with:
+  mode: required
+  skip_paths: '.quizme/**,*.md,package-lock.json'   # lockfile no longer counts toward size
+  min_changed_lines: '20'                           # a small package.json change is skipped
+```
+
+Both settings only affect the skip decision and the size count. The diff hash still covers every file except
+`.quizme/`, so a skipped path can still make a receipt stale. Exempting a particular actor (such as a bot) is not built.
 
 ## CLI
 

@@ -74,3 +74,34 @@ test('adding a new source file changes diff_hash', () => {
   assert.notEqual(after.diffHash, before.diffHash);
   assert.ok(after.changedFiles.includes('src/b.ts'));
 });
+
+test('staleBaseWarning flags a behind remote-tracking base and stays quiet otherwise', async () => {
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { execFileSync } = await import('node:child_process');
+  const { staleBaseWarning } = await import('./diff');
+  const root = mkdtempSync(join(tmpdir(), 'quizme-stale-'));
+  const g = (cwd: string, ...a: string[]) =>
+    execFileSync('git', ['-c', 'user.email=a@b.c', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...a], { cwd, stdio: ['ignore', 'pipe', 'ignore'] });
+  try {
+    g(root, 'init', '-q', '--bare', '-b', 'main', 'remote.git');
+    g(root, 'clone', '-q', 'remote.git', 'a');
+    g(root, 'clone', '-q', 'remote.git', 'b');
+    const a = join(root, 'a');
+    const b = join(root, 'b');
+    g(a, 'checkout', '-q', '-b', 'main');
+    g(a, 'commit', '-q', '--allow-empty', '-m', 'one');
+    g(a, 'push', '-q', '-u', 'origin', 'main');
+    g(b, 'fetch', '-q');
+    assert.equal(staleBaseWarning('origin/main', b), null); // in sync
+    assert.equal(staleBaseWarning('main', b), null); // not remote-tracking
+    g(a, 'commit', '-q', '--allow-empty', '-m', 'two');
+    g(a, 'push', '-q', 'origin', 'main');
+    assert.match(staleBaseWarning('origin/main', b) ?? '', /git fetch origin/); // remote moved on
+    g(b, 'remote', 'set-url', 'origin', join(root, 'gone.git'));
+    assert.equal(staleBaseWarning('origin/main', b), null); // unreachable remote: stay quiet
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

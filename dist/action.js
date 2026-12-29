@@ -274,6 +274,22 @@ function renderSummaryMarkdown(r) {
   }
   return out.join("\n") + "\n";
 }
+function renderErrorSummary(message, mode) {
+  const out = [
+    "## QuizMe gate: \u2699\uFE0F COULD NOT RUN",
+    "",
+    "| Check | Result |",
+    "|---|---|",
+    "| Status | **\u2699\uFE0F COULD NOT RUN** (technical error, not a quiz result) |",
+    `| Mode | ${mode} |`,
+    "",
+    `**What happened:** ${message.replace(/\r?\n/g, " ")}`,
+    "",
+    "This says nothing about whether the author took or passed a quiz. Fix the workflow (check that the checkout uses `fetch-depth: 0`) and re-run the job."
+  ];
+  if (mode === "advisory") out.push("", "> Advisory mode: this result does not block merging.");
+  return out.join("\n") + "\n";
+}
 
 // src/types.ts
 var DEFAULT_CONFIG = {
@@ -308,19 +324,32 @@ function main() {
   if (!Number.isFinite(minScore) || !Number.isFinite(minQuestions)) return fail("min_score and min_questions must be numbers.");
   const minChangedLines = Number(input("min_changed_lines", "0"));
   if (!Number.isFinite(minChangedLines)) return fail("min_changed_lines must be a number.");
-  const result = runGate({
-    baseRef: pr.base.sha,
-    headRef: pr.head.sha,
-    branch: pr.head.ref,
-    receiptDir: input("receipt_dir", ".quizme/receipts"),
-    config: {
-      minScore,
-      minQuestions,
-      mode,
-      minChangedLines,
-      skipPaths: input("skip_paths", DEFAULT_CONFIG.skipPaths.join(",")).split(",").map((s) => s.trim()).filter(Boolean)
+  let result;
+  try {
+    result = runGate({
+      baseRef: pr.base.sha,
+      headRef: pr.head.sha,
+      branch: pr.head.ref,
+      receiptDir: input("receipt_dir", ".quizme/receipts"),
+      config: {
+        minScore,
+        minQuestions,
+        mode,
+        minChangedLines,
+        skipPaths: input("skip_paths", DEFAULT_CONFIG.skipPaths.join(",")).split(",").map((s) => s.trim()).filter(Boolean)
+      }
+    });
+  } catch (e) {
+    const msg = `QuizMe gate could not compute the diff: ${e instanceof Error ? e.message : String(e)}. Check that checkout uses fetch-depth: 0.`;
+    const md2 = renderErrorSummary(msg, mode);
+    if (process.env.GITHUB_STEP_SUMMARY) (0, import_node_fs2.appendFileSync)(process.env.GITHUB_STEP_SUMMARY, md2);
+    else console.log(md2);
+    if (mode === "advisory") {
+      console.log(`::warning::${msg.replace(/\r?\n/g, " ")}`);
+      return 0;
     }
-  });
+    return fail(msg);
+  }
   const md = renderSummaryMarkdown(result);
   if (process.env.GITHUB_STEP_SUMMARY) (0, import_node_fs2.appendFileSync)(process.env.GITHUB_STEP_SUMMARY, md);
   else console.log(md);

@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "created_at": "2026-12-29T15:26:57.367Z",
+  "user": "bpatrick.walker@gmail.com",
+  "branch": "gate-hardening",
+  "base_ref": "origin/main",
+  "base_sha": "9238b9fc0f6066d9ef09b2ed7e4b7204b9a2747b",
+  "code_sha": "16d9bcdb226508ab1655cba900193f76901a2a67",
+  "diff_hash": "9085d89237f942bdd920d1354b02d166918ece079fbd829f53a4ed66c9b5237e",
+  "changed_files": [
+    ".github/workflows/check.yml",
+    "DESIGN.md",
+    "dist/action.js",
+    "dist/cli.js",
+    "docs/github-gate.md",
+    "src/action.ts",
+    "src/cli.ts",
+    "src/diff.test.ts",
+    "src/diff.ts",
+    "src/summary.test.ts",
+    "src/summary.ts"
+  ],
+  "questions": [
+    {
+      "id": "hardening",
+      "principles": [
+        "failure-modes"
+      ],
+      "question": "When the gate cannot compute the diff (for example a shallow checkout), why does advisory mode exit 0 while required mode fails, and what is the downside of the advisory behaviour for a reviewer?",
+      "hints": [],
+      "rubric_hit": [
+        true,
+        true,
+        false
+      ]
+    },
+    {
+      "id": "hardening",
+      "principles": [
+        "failure-modes",
+        "state-ownership"
+      ],
+      "question": "The stale-base warning fires whenever the remote's main differs from local origin/main, even when the hash would not change. Is that still the right design, and what would a precise check need that ls-remote cannot provide?",
+      "hints": [],
+      "rubric_hit": [
+        true,
+        true,
+        false
+      ]
+    },
+    {
+      "id": "hardening",
+      "principles": [
+        "security-boundaries",
+        "failure-modes"
+      ],
+      "question": "The gate runs the Action from the PR's own checkout. What can a contributor change to get a green gate, does the dist freshness check stop it, and how would you stop a PR altering its own grader?",
+      "hints": [],
+      "rubric_hit": [
+        true,
+        true,
+        true
+      ]
+    },
+    {
+      "id": "receipt-builder",
+      "principles": [
+        "state-ownership",
+        "failure-modes"
+      ],
+      "question": "Branches feature/login and feature-login both map to the same receipt file name. What happens, is it safe, and how would you fix it?",
+      "hints": [],
+      "rubric_hit": [
+        false,
+        true,
+        true
+      ]
+    },
+    {
+      "id": "hardening",
+      "principles": [
+        "failure-modes"
+      ],
+      "question": "List what this branch deliberately does not handle and say which gap you would fix first.",
+      "hints": [],
+      "rubric_hit": [
+        true,
+        false,
+        false
+      ]
+    },
+    {
+      "id": "pre-push-hook",
+      "principles": [
+        "state-ownership",
+        "failure-modes"
+      ],
+      "question": "A receipt is written but not committed, then you push: what do the pre-push hook and CI each report, why do they differ, and what would you change?",
+      "hints": [],
+      "rubric_hit": [
+        true,
+        true,
+        true
+      ]
+    }
+  ]
+}
