@@ -33,6 +33,7 @@ Example line: `payments: 1 custodian, security-boundaries untested`.
 - Who actually answered. See [Trust model](#trust-model).
 - Personal mastery from `~/.quizme/`. The map never reads that private history.
 - Whether the questions were good, or whether a passing quiz means the change is safe.
+- Per-area principle scores from a quiz that spanned several areas. See [Areas](#areas).
 - A ranking of contributors. Counts and flags stay on the area.
 
 ## Areas
@@ -43,10 +44,19 @@ Tracked files that no concept lists fall back to directories, so unmapped code s
 When there is no usable context bank, areas are directories. Default depth is 1 (top-level folders).
 Files at the repo root form `(root)`. `--area-depth 2` uses two path segments, and so on.
 
-A receipt is attributed to an area when any of its `changed_files` belongs to that area.
-The receipt's questions then count toward that area's principle coverage. A branch quiz that
-lists many files therefore paints every touched area with the same principle scores. That is a
-limit of branch receipts, not a per-file measurement.
+Generated and vendored paths are left out of areas by default: `.quizme/**`, `dist/**`,
+`node_modules/**`, `vendor/**`, `build/**`, `coverage/**`. Override with `--skip-paths`
+(comma-separated globs, same matcher as the gate). An empty `--skip-paths` includes everything
+tracked.
+
+A receipt is attributed to an area when any of its non-skipped `changed_files` belongs to that
+area. The receipt's questions then count toward that area's principle coverage.
+
+That last step is coarse. A receipt's questions count toward **every** area its `changed_files`
+touch, so one quiz on a branch that spans several areas gives all of them the same principle
+scores. That can overstate understanding of areas the quiz barely covered. Weighting by each
+area's share of the changed lines, or tagging questions with areas, would be a possible later
+refinement. Neither is built.
 
 Failing receipts still contribute principle scores (they are evidence of weak answers). They do
 not count toward custodians.
@@ -66,6 +76,7 @@ node dist/cli.js map
 node dist/cli.js map . --json
 node dist/cli.js map ../payments ../billing --html map.html
 node dist/cli.js map . --min-score 0.7 --min-questions 3 --since-days 90 --min-changed-lines 20 --area-depth 1
+node dist/cli.js map . --skip-paths "dist/**,node_modules/**"
 ```
 
 | Flag | Default | Meaning |
@@ -77,6 +88,7 @@ node dist/cli.js map . --min-score 0.7 --min-questions 3 --since-days 90 --min-c
 | `--since-days` | `90` | Window for "recent" git change |
 | `--min-changed-lines` | `20` | Lines (added + deleted) that count as meaningful change |
 | `--area-depth` | `1` | Directory depth when areas come from folders |
+| `--skip-paths` | `.quizme/**,dist/**,node_modules/**,vendor/**,build/**,coverage/**` | Globs left out of areas, receipts, stale checks, and recent change |
 | `--receipt-dir` | `.quizme/receipts` | Where receipts live, relative to each repo |
 | `--head` | `HEAD` | Commit the map is drawn against |
 
@@ -94,7 +106,8 @@ Markdown is the default. `--json` is for coding agents. The JSON shape is versio
     "min_questions": 3,
     "since_days": 90,
     "min_changed_lines": 20,
-    "area_depth": 1
+    "area_depth": 1,
+    "skip_paths": [".quizme/**", "dist/**", "node_modules/**", "vendor/**", "build/**", "coverage/**"]
   },
   "repos": [
     {

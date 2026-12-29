@@ -68,6 +68,7 @@ export function renderMapMarkdown(report: MapReport): string {
     '',
     `Thresholds: min score ${pct(t.min_score)}, min questions ${t.min_questions}, ` +
       `recent window ${t.since_days} days, meaningful change ${t.min_changed_lines} lines, area depth ${t.area_depth}.`,
+    t.skip_paths.length ? `Skipped paths: ${t.skip_paths.join(', ')}.` : 'Skipped paths: none.',
     '',
   ];
   for (const repo of report.repos) {

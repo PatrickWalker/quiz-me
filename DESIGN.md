@@ -113,6 +113,9 @@ shipped opt-in, advisory by default, and these are its weaknesses as it stands. 
 - A quiz can reward fluent explanation over sound judgment. Someone who talks well about code can still ship a bad
   change, and someone who understands it deeply can answer a question badly.
 - Scores are only as good as the rubric points. A weak question that everyone passes looks identical to a strong one.
+- `quizme-gate map` counts a receipt's questions toward every area its `changed_files` touch, so one quiz on a
+  branch that spans several areas gives all of them the same principle scores. That can overstate understanding
+  of areas the quiz barely covered. Weighting by changed lines, or tagging questions with areas, is not built.
 
 **It can do harm even when it works**
 - Incentives: once passing is required, people optimise for passing. Expect pasted answers, agents answering for the

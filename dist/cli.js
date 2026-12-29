@@ -303,6 +303,7 @@ var DEFAULT_CONFIG = {
 
 // src/map.ts
 var MAP_SCHEMA_VERSION = 1;
+var DEFAULT_MAP_SKIP_PATHS = [".quizme/**", "dist/**", "node_modules/**", "vendor/**", "build/**", "coverage/**"];
 var DEFAULT_MAP_CONFIG = {
   minScore: 0.7,
   minQuestions: 3,
@@ -310,10 +311,13 @@ var DEFAULT_MAP_CONFIG = {
   minChangedLines: 20,
   areaDepth: 1,
   receiptDir: ".quizme/receipts",
-  head: "HEAD"
+  head: "HEAD",
+  skipPaths: DEFAULT_MAP_SKIP_PATHS
 };
 var EPS2 = 1e-9;
-var SKIP_FILE = (f) => f === ".quizme" || f.startsWith(".quizme/");
+function skipped(file, skipPaths) {
+  return matchesAny(norm(file), skipPaths);
+}
 function git2(args, cwd) {
   return (0, import_node_child_process3.execFileSync)("git", args, { cwd, maxBuffer: 1 << 30, stdio: ["ignore", "pipe", "pipe"] }).toString("utf8").trim();
 }
@@ -374,25 +378,26 @@ function fileInArea(file, area) {
   if (area.id === "(root)") return !f.includes("/");
   return f === area.id || f.startsWith(`${area.id}/`);
 }
-function receiptTouches(receipt, area) {
-  return (receipt.changed_files ?? []).some((f) => fileInArea(f, area));
+function receiptTouches(receipt, area, skipPaths) {
+  return (receipt.changed_files ?? []).some((f) => !skipped(f, skipPaths) && fileInArea(f, area));
 }
-function loadContextAreas(repo) {
+function loadContextAreas(repo, skipPaths = DEFAULT_MAP_SKIP_PATHS) {
   const dir = (0, import_node_path3.join)(repo, ".quizme/context");
   if (!(0, import_node_fs3.existsSync)(dir) || !(0, import_node_fs3.statSync)(dir).isDirectory()) return [];
   const areas = [];
   for (const name of (0, import_node_fs3.readdirSync)(dir).filter((n) => n.endsWith(".md") && n !== "index.md").sort()) {
     const parsed = parseContextNote((0, import_node_fs3.readFileSync)((0, import_node_path3.join)(dir, name), "utf8"));
-    if (!parsed.files.length) continue;
+    const files = parsed.files.filter((f) => !skipped(f, skipPaths));
+    if (!files.length) continue;
     const id = parsed.id || name.replace(/\.md$/, "");
-    areas.push({ id, title: parsed.title || id, kind: "concept", files: parsed.files });
+    areas.push({ id, title: parsed.title || id, kind: "concept", files });
   }
   return areas;
 }
-function trackedFiles(repo) {
+function trackedFiles(repo, skipPaths) {
   const out = tryGit(["ls-files", "-z"], repo);
   if (out === null) throw new Error(`${repo} is not a git repository (or git ls-files failed)`);
-  return out.split("\0").filter(Boolean).map(norm).filter((f) => !SKIP_FILE(f));
+  return out.split("\0").filter(Boolean).map(norm).filter((f) => !skipped(f, skipPaths));
 }
 function directoryAreas(files, depth, covered) {
   const groups = /* @__PURE__ */ new Map();
@@ -405,9 +410,9 @@ function directoryAreas(files, depth, covered) {
   }
   return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([id, areaFiles]) => ({ id, title: id, kind: "directory", files: areaFiles.sort() }));
 }
-function deriveAreas(repo, depth) {
-  const tracked = trackedFiles(repo);
-  const concepts = loadContextAreas(repo);
+function deriveAreas(repo, depth, skipPaths = DEFAULT_MAP_SKIP_PATHS) {
+  const tracked = trackedFiles(repo, skipPaths);
+  const concepts = loadContextAreas(repo, skipPaths);
   if (concepts.length === 0) {
     return { source: "directories", areas: directoryAreas(tracked, depth, /* @__PURE__ */ new Set()) };
   }
@@ -418,44 +423,44 @@ function deriveAreas(repo, depth) {
 function loadReceipts(dir, config) {
   if (!(0, import_node_fs3.existsSync)(dir)) return { loaded: [], skipped: 0 };
   const loaded = [];
-  let skipped = 0;
+  let skipped2 = 0;
   for (const f of (0, import_node_fs3.readdirSync)(dir).filter((n) => n.endsWith(".json")).sort()) {
     let parsed;
     try {
       parsed = JSON.parse((0, import_node_fs3.readFileSync)((0, import_node_path3.join)(dir, f), "utf8"));
     } catch {
-      skipped += 1;
+      skipped2 += 1;
       continue;
     }
     const problems = validateReceipt(parsed);
     const rec = parsed;
     if (problems.length > 0 || !Array.isArray(rec.changed_files) || !rec.changed_files.every((x) => typeof x === "string")) {
-      skipped += 1;
+      skipped2 += 1;
       continue;
     }
     rec.changed_files = rec.changed_files.map(norm);
     const score = receiptScore(rec);
     loaded.push({ receipt: rec, file: f, score, passing: isPassing(rec, score, config) });
   }
-  return { loaded, skipped };
+  return { loaded, skipped: skipped2 };
 }
 function commitExists(repo, sha) {
   return tryGit(["cat-file", "-e", `${sha}^{commit}`], repo) !== null;
 }
-function filesChangedSinceSha(repo, sha, head) {
+function filesChangedSinceSha(repo, sha, head, skipPaths) {
   const out = tryGit(["diff", "--name-only", "-z", "--no-renames", sha, head, "--", ".", ":!.quizme"], repo);
   if (out === null) return null;
-  return out.split("\0").filter(Boolean).map(norm);
+  return out.split("\0").filter(Boolean).map(norm).filter((f) => !skipped(f, skipPaths));
 }
-function filesChangedSinceDate(repo, iso, head) {
+function filesChangedSinceDate(repo, iso, head, skipPaths) {
   const out = tryGit(
     ["log", `--since=${iso}`, "--name-only", "--pretty=format:", "--no-renames", head, "--", ".", ":!.quizme"],
     repo
   );
   if (!out) return [];
-  return [...new Set(out.split(/\r?\n/).filter(Boolean).map(norm))];
+  return [...new Set(out.split(/\r?\n/).filter(Boolean).map(norm).filter((f) => !skipped(f, skipPaths)))];
 }
-function recentLineCounts(repo, head, sinceDays) {
+function recentLineCounts(repo, head, sinceDays, skipPaths) {
   const out = tryGit(
     [
       "log",
@@ -476,7 +481,7 @@ function recentLineCounts(repo, head, sinceDays) {
     if (!line.trim()) continue;
     const [add, del, ...path] = line.split("	");
     const file = norm(path.join("	"));
-    if (!file || SKIP_FILE(file)) continue;
+    if (!file || skipped(file, skipPaths)) continue;
     const n = (Number(add) || 0) + (Number(del) || 0);
     counts[file] = (counts[file] ?? 0) + n;
   }
@@ -542,11 +547,11 @@ function mapRepo(repoPath, config = DEFAULT_MAP_CONFIG) {
   if (!(0, import_node_fs3.existsSync)(repo) || !(0, import_node_fs3.statSync)(repo).isDirectory()) throw new Error(`Not a directory: ${repoPath}`);
   const headSha = tryGit(["rev-parse", "--verify", `${config.head}^{commit}`], repo);
   if (!headSha) throw new Error(`${repoPath} is not a git repository (or ${config.head} is missing)`);
-  const { source, areas: defs } = deriveAreas(repo, config.areaDepth);
-  const { loaded, skipped } = loadReceipts((0, import_node_path3.join)(repo, config.receiptDir), config);
-  const recent = recentLineCounts(repo, config.head, config.sinceDays);
+  const { source, areas: defs } = deriveAreas(repo, config.areaDepth, config.skipPaths);
+  const { loaded, skipped: skipped2 } = loadReceipts((0, import_node_path3.join)(repo, config.receiptDir), config);
+  const recent = recentLineCounts(repo, config.head, config.sinceDays, config.skipPaths);
   const areas = defs.map((def) => {
-    const touching = loaded.filter((x) => receiptTouches(x.receipt, def));
+    const touching = loaded.filter((x) => receiptTouches(x.receipt, def, config.skipPaths));
     const passing = touching.filter((x) => x.passing);
     const custodians = new Set(passing.map((x) => x.receipt.user));
     const newest = newestReceipt(touching);
@@ -563,9 +568,9 @@ function mapRepo(repoPath, config = DEFAULT_MAP_CONFIG) {
     if (newest) {
       const sha = newest.receipt.code_sha;
       let changed = null;
-      if (commitExists(repo, sha)) changed = filesChangedSinceSha(repo, sha, config.head);
+      if (commitExists(repo, sha)) changed = filesChangedSinceSha(repo, sha, config.head, config.skipPaths);
       if (changed === null) {
-        changed = filesChangedSinceDate(repo, newest.receipt.created_at, config.head);
+        changed = filesChangedSinceDate(repo, newest.receipt.created_at, config.head, config.skipPaths);
         if (changed.some((f) => fileInArea(f, def))) {
           stale = true;
           staleReason = "code_sha_missing";
@@ -602,7 +607,7 @@ function mapRepo(repoPath, config = DEFAULT_MAP_CONFIG) {
     head_sha: headSha,
     area_source: source,
     receipt_count: loaded.length,
-    skipped_invalid_receipts: skipped,
+    skipped_invalid_receipts: skipped2,
     areas
   };
 }
@@ -616,7 +621,8 @@ function buildMap(repoPaths, config = DEFAULT_MAP_CONFIG, now = /* @__PURE__ */ 
       min_questions: config.minQuestions,
       since_days: config.sinceDays,
       min_changed_lines: config.minChangedLines,
-      area_depth: config.areaDepth
+      area_depth: config.areaDepth,
+      skip_paths: config.skipPaths
     },
     repos: paths.map((p) => mapRepo(p, config))
   };
@@ -680,6 +686,7 @@ function renderMapMarkdown(report) {
     "This is risk by area, not a ranking of people.",
     "",
     `Thresholds: min score ${pct2(t.min_score)}, min questions ${t.min_questions}, recent window ${t.since_days} days, meaningful change ${t.min_changed_lines} lines, area depth ${t.area_depth}.`,
+    t.skip_paths.length ? `Skipped paths: ${t.skip_paths.join(", ")}.` : "Skipped paths: none.",
     ""
   ];
   for (const repo of report.repos) {
@@ -837,6 +844,7 @@ quizme-gate verify --base <sha> --head <sha> [--min-score 0.7] [--min-questions 
                    [--skip-paths ".quizme/**,*.md"] [--branch <name>] [--json]
 quizme-gate map [<repo-path> ...] [--json] [--html <file>] [--min-score 0.7] [--min-questions 3]
                 [--since-days 90] [--min-changed-lines 20] [--area-depth 1]
+                [--skip-paths ".quizme/**,dist/**,node_modules/**,vendor/**,build/**,coverage/**"]
                 [--receipt-dir .quizme/receipts] [--head HEAD]
 quizme-gate install-hook [--force]     install a pre-push hook that checks for a fresh receipt
 quizme-gate pre-push [--base <ref>]    what the hook runs (set QUIZME_SKIP=1 to bypass)`;
@@ -898,6 +906,7 @@ var MAP_VALUE_FLAGS = /* @__PURE__ */ new Set([
   "since-days",
   "min-changed-lines",
   "area-depth",
+  "skip-paths",
   "receipt-dir",
   "head"
 ]);
@@ -930,7 +939,8 @@ function mapConfigFrom(flags) {
     minChangedLines: num(flags["min-changed-lines"], DEFAULT_MAP_CONFIG.minChangedLines, "min-changed-lines"),
     areaDepth: num(flags["area-depth"], DEFAULT_MAP_CONFIG.areaDepth, "area-depth"),
     receiptDir: flags["receipt-dir"] ?? DEFAULT_MAP_CONFIG.receiptDir,
-    head: flags.head ?? DEFAULT_MAP_CONFIG.head
+    head: flags.head ?? DEFAULT_MAP_CONFIG.head,
+    skipPaths: flags["skip-paths"] !== void 0 ? flags["skip-paths"].split(",").map((s) => s.trim()).filter(Boolean) : DEFAULT_MAP_CONFIG.skipPaths
   };
 }
 function defaultBaseRef() {

@@ -191,6 +191,27 @@ test('multi-repo map reads each path separately', () => {
   assert.equal(report.repos[1]!.area_source, 'directories');
 });
 
+test('generated and vendored paths are excluded from areas by default', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'quizme-map-skip-'));
+  try {
+    git(dir, 'init', '-q');
+    write(dir, 'src/app.ts', 'export const app = 1;\n');
+    write(dir, 'dist/cli.js', 'console.log("generated");\n');
+    write(dir, 'node_modules/pkg/index.js', 'module.exports = 1;\n');
+    write(dir, 'vendor/lib.js', 'export const vendored = 1;\n');
+    commit(dir, 'with generated files');
+    const ids = mapRepo(dir).areas.map((a) => a.id).sort();
+    assert.deepEqual(ids, ['src']);
+    const included = mapRepo(dir, { ...DEFAULT_MAP_CONFIG, skipPaths: [] }).areas.map((a) => a.id).sort();
+    assert.ok(included.includes('dist'));
+    assert.ok(included.includes('node_modules'));
+    assert.ok(included.includes('vendor'));
+    assert.ok(included.includes('src'));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('area is stale after its files change past the newest receipt code_sha', () => {
   const dir = mkdtempSync(join(tmpdir(), 'quizme-map-stale-'));
   try {

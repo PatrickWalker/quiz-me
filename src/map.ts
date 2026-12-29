@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
+import { matchesAny } from './glob';
 import { computeQuestionScore } from './score';
 import { PRINCIPLES, type Receipt } from './types';
 import { validateReceipt } from './verify';
@@ -19,7 +20,12 @@ export interface MapConfig {
   areaDepth: number;
   receiptDir: string;
   head: string;
+  /** Glob patterns. Matching files are left out of areas, receipts, stale checks, and recent change. */
+  skipPaths: string[];
 }
+
+/** Generated, vendored, and QuizMe metadata. Override with `--skip-paths`. */
+export const DEFAULT_MAP_SKIP_PATHS = ['.quizme/**', 'dist/**', 'node_modules/**', 'vendor/**', 'build/**', 'coverage/**'];
 
 export const DEFAULT_MAP_CONFIG: MapConfig = {
   minScore: 0.7,
@@ -29,6 +35,7 @@ export const DEFAULT_MAP_CONFIG: MapConfig = {
   areaDepth: 1,
   receiptDir: '.quizme/receipts',
   head: 'HEAD',
+  skipPaths: DEFAULT_MAP_SKIP_PATHS,
 };
 
 export interface PrincipleCoverage {
@@ -78,6 +85,7 @@ export interface MapReport {
     since_days: number;
     min_changed_lines: number;
     area_depth: number;
+    skip_paths: string[];
   };
   repos: RepoMap[];
 }
@@ -97,7 +105,10 @@ interface AreaDef {
 }
 
 const EPS = 1e-9;
-const SKIP_FILE = (f: string) => f === '.quizme' || f.startsWith('.quizme/');
+
+function skipped(file: string, skipPaths: string[]): boolean {
+  return matchesAny(norm(file), skipPaths);
+}
 
 function git(args: string[], cwd: string): string {
   return execFileSync('git', args, { cwd, maxBuffer: 1 << 30, stdio: ['ignore', 'pipe', 'pipe'] })
@@ -171,31 +182,32 @@ function fileInArea(file: string, area: AreaDef): boolean {
   return f === area.id || f.startsWith(`${area.id}/`);
 }
 
-function receiptTouches(receipt: Receipt, area: AreaDef): boolean {
-  return (receipt.changed_files ?? []).some((f) => fileInArea(f, area));
+function receiptTouches(receipt: Receipt, area: AreaDef, skipPaths: string[]): boolean {
+  return (receipt.changed_files ?? []).some((f) => !skipped(f, skipPaths) && fileInArea(f, area));
 }
 
-export function loadContextAreas(repo: string): AreaDef[] {
+export function loadContextAreas(repo: string, skipPaths: string[] = DEFAULT_MAP_SKIP_PATHS): AreaDef[] {
   const dir = join(repo, '.quizme/context');
   if (!existsSync(dir) || !statSync(dir).isDirectory()) return [];
   const areas: AreaDef[] = [];
   for (const name of readdirSync(dir).filter((n) => n.endsWith('.md') && n !== 'index.md').sort()) {
     const parsed = parseContextNote(readFileSync(join(dir, name), 'utf8'));
-    if (!parsed.files.length) continue;
+    const files = parsed.files.filter((f) => !skipped(f, skipPaths));
+    if (!files.length) continue;
     const id = parsed.id || name.replace(/\.md$/, '');
-    areas.push({ id, title: parsed.title || id, kind: 'concept', files: parsed.files });
+    areas.push({ id, title: parsed.title || id, kind: 'concept', files });
   }
   return areas;
 }
 
-function trackedFiles(repo: string): string[] {
+function trackedFiles(repo: string, skipPaths: string[]): string[] {
   const out = tryGit(['ls-files', '-z'], repo);
   if (out === null) throw new Error(`${repo} is not a git repository (or git ls-files failed)`);
   return out
     .split('\0')
     .filter(Boolean)
     .map(norm)
-    .filter((f) => !SKIP_FILE(f));
+    .filter((f) => !skipped(f, skipPaths));
 }
 
 function directoryAreas(files: string[], depth: number, covered: Set<string>): AreaDef[] {
@@ -212,9 +224,13 @@ function directoryAreas(files: string[], depth: number, covered: Set<string>): A
     .map(([id, areaFiles]) => ({ id, title: id, kind: 'directory' as const, files: areaFiles.sort() }));
 }
 
-export function deriveAreas(repo: string, depth: number): { source: AreaSource; areas: AreaDef[] } {
-  const tracked = trackedFiles(repo);
-  const concepts = loadContextAreas(repo);
+export function deriveAreas(
+  repo: string,
+  depth: number,
+  skipPaths: string[] = DEFAULT_MAP_SKIP_PATHS,
+): { source: AreaSource; areas: AreaDef[] } {
+  const tracked = trackedFiles(repo, skipPaths);
+  const concepts = loadContextAreas(repo, skipPaths);
   if (concepts.length === 0) {
     return { source: 'directories', areas: directoryAreas(tracked, depth, new Set()) };
   }
@@ -252,22 +268,26 @@ function commitExists(repo: string, sha: string): boolean {
   return tryGit(['cat-file', '-e', `${sha}^{commit}`], repo) !== null;
 }
 
-function filesChangedSinceSha(repo: string, sha: string, head: string): string[] | null {
+function filesChangedSinceSha(repo: string, sha: string, head: string, skipPaths: string[]): string[] | null {
   const out = tryGit(['diff', '--name-only', '-z', '--no-renames', sha, head, '--', '.', ':!.quizme'], repo);
   if (out === null) return null;
-  return out.split('\0').filter(Boolean).map(norm);
+  return out
+    .split('\0')
+    .filter(Boolean)
+    .map(norm)
+    .filter((f) => !skipped(f, skipPaths));
 }
 
-function filesChangedSinceDate(repo: string, iso: string, head: string): string[] {
+function filesChangedSinceDate(repo: string, iso: string, head: string, skipPaths: string[]): string[] {
   const out = tryGit(
     ['log', `--since=${iso}`, '--name-only', '--pretty=format:', '--no-renames', head, '--', '.', ':!.quizme'],
     repo,
   );
   if (!out) return [];
-  return [...new Set(out.split(/\r?\n/).filter(Boolean).map(norm))];
+  return [...new Set(out.split(/\r?\n/).filter(Boolean).map(norm).filter((f) => !skipped(f, skipPaths)))];
 }
 
-function recentLineCounts(repo: string, head: string, sinceDays: number): Record<string, number> {
+function recentLineCounts(repo: string, head: string, sinceDays: number, skipPaths: string[]): Record<string, number> {
   const out = tryGit(
     [
       'log',
@@ -288,7 +308,7 @@ function recentLineCounts(repo: string, head: string, sinceDays: number): Record
     if (!line.trim()) continue;
     const [add, del, ...path] = line.split('\t');
     const file = norm(path.join('\t'));
-    if (!file || SKIP_FILE(file)) continue;
+    if (!file || skipped(file, skipPaths)) continue;
     const n = (Number(add) || 0) + (Number(del) || 0);
     counts[file] = (counts[file] ?? 0) + n;
   }
@@ -361,12 +381,12 @@ export function mapRepo(repoPath: string, config: MapConfig = DEFAULT_MAP_CONFIG
   const headSha = tryGit(['rev-parse', '--verify', `${config.head}^{commit}`], repo);
   if (!headSha) throw new Error(`${repoPath} is not a git repository (or ${config.head} is missing)`);
 
-  const { source, areas: defs } = deriveAreas(repo, config.areaDepth);
+  const { source, areas: defs } = deriveAreas(repo, config.areaDepth, config.skipPaths);
   const { loaded, skipped } = loadReceipts(join(repo, config.receiptDir), config);
-  const recent = recentLineCounts(repo, config.head, config.sinceDays);
+  const recent = recentLineCounts(repo, config.head, config.sinceDays, config.skipPaths);
 
   const areas: AreaMap[] = defs.map((def) => {
-    const touching = loaded.filter((x) => receiptTouches(x.receipt, def));
+    const touching = loaded.filter((x) => receiptTouches(x.receipt, def, config.skipPaths));
     const passing = touching.filter((x) => x.passing);
     const custodians = new Set(passing.map((x) => x.receipt.user));
     const newest = newestReceipt(touching);
@@ -385,9 +405,9 @@ export function mapRepo(repoPath: string, config: MapConfig = DEFAULT_MAP_CONFIG
     if (newest) {
       const sha = newest.receipt.code_sha;
       let changed: string[] | null = null;
-      if (commitExists(repo, sha)) changed = filesChangedSinceSha(repo, sha, config.head);
+      if (commitExists(repo, sha)) changed = filesChangedSinceSha(repo, sha, config.head, config.skipPaths);
       if (changed === null) {
-        changed = filesChangedSinceDate(repo, newest.receipt.created_at, config.head);
+        changed = filesChangedSinceDate(repo, newest.receipt.created_at, config.head, config.skipPaths);
         if (changed.some((f) => fileInArea(f, def))) {
           stale = true;
           staleReason = 'code_sha_missing';
@@ -443,6 +463,7 @@ export function buildMap(repoPaths: string[], config: MapConfig = DEFAULT_MAP_CO
       since_days: config.sinceDays,
       min_changed_lines: config.minChangedLines,
       area_depth: config.areaDepth,
+      skip_paths: config.skipPaths,
     },
     repos: paths.map((p) => mapRepo(p, config)),
   };

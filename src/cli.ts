@@ -18,6 +18,7 @@ quizme-gate verify --base <sha> --head <sha> [--min-score 0.7] [--min-questions 
                    [--skip-paths ".quizme/**,*.md"] [--branch <name>] [--json]
 quizme-gate map [<repo-path> ...] [--json] [--html <file>] [--min-score 0.7] [--min-questions 3]
                 [--since-days 90] [--min-changed-lines 20] [--area-depth 1]
+                [--skip-paths ".quizme/**,dist/**,node_modules/**,vendor/**,build/**,coverage/**"]
                 [--receipt-dir .quizme/receipts] [--head HEAD]
 quizme-gate install-hook [--force]     install a pre-push hook that checks for a fresh receipt
 quizme-gate pre-push [--base <ref>]    what the hook runs (set QUIZME_SKIP=1 to bypass)`;
@@ -87,6 +88,7 @@ const MAP_VALUE_FLAGS = new Set([
   'since-days',
   'min-changed-lines',
   'area-depth',
+  'skip-paths',
   'receipt-dir',
   'head',
 ]);
@@ -122,6 +124,7 @@ function mapConfigFrom(flags: Record<string, string>): MapConfig {
     areaDepth: num(flags['area-depth'], DEFAULT_MAP_CONFIG.areaDepth, 'area-depth'),
     receiptDir: flags['receipt-dir'] ?? DEFAULT_MAP_CONFIG.receiptDir,
     head: flags.head ?? DEFAULT_MAP_CONFIG.head,
+    skipPaths: flags['skip-paths'] !== undefined ? flags['skip-paths'].split(',').map((s) => s.trim()).filter(Boolean) : DEFAULT_MAP_CONFIG.skipPaths,
   };
 }
 
