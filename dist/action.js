@@ -308,19 +308,29 @@ function main() {
   if (!Number.isFinite(minScore) || !Number.isFinite(minQuestions)) return fail("min_score and min_questions must be numbers.");
   const minChangedLines = Number(input("min_changed_lines", "0"));
   if (!Number.isFinite(minChangedLines)) return fail("min_changed_lines must be a number.");
-  const result = runGate({
-    baseRef: pr.base.sha,
-    headRef: pr.head.sha,
-    branch: pr.head.ref,
-    receiptDir: input("receipt_dir", ".quizme/receipts"),
-    config: {
-      minScore,
-      minQuestions,
-      mode,
-      minChangedLines,
-      skipPaths: input("skip_paths", DEFAULT_CONFIG.skipPaths.join(",")).split(",").map((s) => s.trim()).filter(Boolean)
+  let result;
+  try {
+    result = runGate({
+      baseRef: pr.base.sha,
+      headRef: pr.head.sha,
+      branch: pr.head.ref,
+      receiptDir: input("receipt_dir", ".quizme/receipts"),
+      config: {
+        minScore,
+        minQuestions,
+        mode,
+        minChangedLines,
+        skipPaths: input("skip_paths", DEFAULT_CONFIG.skipPaths.join(",")).split(",").map((s) => s.trim()).filter(Boolean)
+      }
+    });
+  } catch (e) {
+    const msg = `QuizMe gate could not compute the diff: ${e instanceof Error ? e.message : String(e)}. Check that checkout uses fetch-depth: 0.`;
+    if (mode === "advisory") {
+      console.log(`::warning::${msg.replace(/\r?\n/g, " ")}`);
+      return 0;
     }
-  });
+    return fail(msg);
+  }
   const md = renderSummaryMarkdown(result);
   if (process.env.GITHUB_STEP_SUMMARY) (0, import_node_fs2.appendFileSync)(process.env.GITHUB_STEP_SUMMARY, md);
   else console.log(md);

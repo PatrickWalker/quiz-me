@@ -43,3 +43,33 @@ export function computeDiffHash(baseSha: string, headSha: string, cwd?: string):
   }
   return { diffHash: createHash('sha256').update(diff).digest('hex'), changedFiles: names, fileLines };
 }
+
+/**
+ * For a remote-tracking ref such as `origin/main`, asks the remote where that branch really is and
+ * returns a warning when the local copy is behind (or otherwise different). A stale local base can
+ * give a different diff hash from CI's, so the receipt would be stale on arrival. Returns null when
+ * the ref is not remote-tracking, the remote cannot be reached (offline is fine), or they agree.
+ */
+export function staleBaseWarning(baseRef: string, cwd?: string): string | null {
+  const m = /^([^/]+)\/(.+)$/.exec(baseRef);
+  if (!m) return null;
+  const [, remote, branch] = m as unknown as [string, string, string];
+  let remoteSha: string;
+  let localSha: string;
+  try {
+    const out = execFileSync('git', ['ls-remote', remote, `refs/heads/${branch}`], {
+      cwd,
+      timeout: 8000,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).toString();
+    remoteSha = out.split(/\s+/)[0] ?? '';
+    localSha = resolveSha(baseRef, cwd);
+  } catch {
+    return null;
+  }
+  if (!remoteSha || remoteSha === localSha) return null;
+  return (
+    `warning: ${baseRef} (${localSha.slice(0, 7)}) differs from ${remote}'s ${branch} (${remoteSha.slice(0, 7)}). ` +
+    `Run \`git fetch ${remote}\` first: a stale base can give a different diff hash from CI's.`
+  );
+}

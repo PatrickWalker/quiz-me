@@ -31,19 +31,31 @@ function main(): number {
   const minChangedLines = Number(input('min_changed_lines', '0'));
   if (!Number.isFinite(minChangedLines)) return fail('min_changed_lines must be a number.');
 
-  const result = runGate({
-    baseRef: pr.base.sha,
-    headRef: pr.head.sha,
-    branch: pr.head.ref,
-    receiptDir: input('receipt_dir', '.quizme/receipts'),
-    config: {
-      minScore,
-      minQuestions,
-      mode,
-      minChangedLines,
-      skipPaths: input('skip_paths', DEFAULT_CONFIG.skipPaths.join(',')).split(',').map((s) => s.trim()).filter(Boolean),
-    },
-  });
+  let result;
+  try {
+    result = runGate({
+      baseRef: pr.base.sha,
+      headRef: pr.head.sha,
+      branch: pr.head.ref,
+      receiptDir: input('receipt_dir', '.quizme/receipts'),
+      config: {
+        minScore,
+        minQuestions,
+        mode,
+        minChangedLines,
+        skipPaths: input('skip_paths', DEFAULT_CONFIG.skipPaths.join(',')).split(',').map((s) => s.trim()).filter(Boolean),
+      },
+    });
+  } catch (e) {
+    // Environment problems (for example a shallow checkout with no base commit) are not a verdict on the
+    // PR. Advisory mode must never fail the job over them; required mode still does.
+    const msg = `QuizMe gate could not compute the diff: ${e instanceof Error ? e.message : String(e)}. Check that checkout uses fetch-depth: 0.`;
+    if (mode === 'advisory') {
+      console.log(`::warning::${msg.replace(/\r?\n/g, ' ')}`);
+      return 0;
+    }
+    return fail(msg);
+  }
 
   const md = renderSummaryMarkdown(result);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, md);

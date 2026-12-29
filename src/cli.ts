@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { computeDiffHash, resolveMergeBase, resolveSha } from './diff';
+import { computeDiffHash, resolveMergeBase, resolveSha, staleBaseWarning } from './diff';
 import { runGate } from './gate';
 import { installHook } from './hook';
 import { buildReceipt, writeReceipt } from './receipt';
@@ -98,6 +98,8 @@ function main(argv: string[]): number {
     case 'receipt': {
       const baseRef = need(flags, 'base');
       const src = need(flags, 'questions');
+      const drift = staleBaseWarning(baseRef);
+      if (drift) console.error(drift);
       const questions = JSON.parse(readFileSync(src === '-' ? 0 : src, 'utf8')) as unknown;
       const head = resolveSha('HEAD');
       const baseSha = resolveMergeBase(baseRef, head);

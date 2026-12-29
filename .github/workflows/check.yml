@@ -1,0 +1,24 @@
+name: Check
+
+# The gate Action runs the committed dist/, and nothing else verifies it matches src/. This job
+# rebuilds and fails if the committed bundle is out of date, and runs typecheck and tests.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - name: dist/ is up to date
+        run: git diff --exit-code -- dist || { echo "::error::dist/ is stale. Run npm run build and commit it."; exit 1; }
