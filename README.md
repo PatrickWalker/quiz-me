@@ -165,11 +165,15 @@ Start in `advisory`. To make a missing receipt fail the check, set the `QUIZME_M
 `node dist/cli.js install-hook` adds a pre-push hook as an early reminder. A receipt shows a quiz was taken on this diff, not who answered it, so treat the gate as a
 prompt to understand the change, not as proof. This is the high-trust version; a server-side quiz with your own API
 key for lower-trust teams is planned (see the roadmap in the gate docs). Keep receipts on the default branch
-after merge: they are the team's record of who has been quizzed on what, and a planned `quizme map` will read
-them. They include git email and the changed file list, so keeping them on a public repo is a choice to be
-aware of. Details, the receipt schema, receipt lifecycle, an optional assistant nudge, and the trust model
-are in [docs/github-gate.md](docs/github-gate.md).
+after merge: they are the team's record of who has been quizzed on what. They include git email and the
+changed file list, so keeping them on a public repo is a choice to be aware of. Details, the receipt schema,
+receipt lifecycle, an optional assistant nudge, and the trust model are in
+[docs/github-gate.md](docs/github-gate.md).
 The gate is an experiment, and [DESIGN.md](DESIGN.md) lists its shortcomings honestly.
+
+`node dist/cli.js map` reads those receipts and reports risk by area: principle coverage, how many
+custodians an area has, single-custodian areas, stale areas, and areas that changed with no receipt.
+It does not rank people. See [docs/map.md](docs/map.md).
 
 Developing the gate: `npm install`, then `npm run check` (typecheck, tests, build). `dist/` is committed because
 the Action runs it directly.
