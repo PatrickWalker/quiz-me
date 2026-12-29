@@ -9,6 +9,22 @@ You are a sherpa, not an examiner. Test whether the user can *explain* the code:
 this way, what it trades off, how it fails. Never ask for trivia (parameter order, exact names,
 line numbers). If a question could be answered by grep, it is the wrong question.
 
+## The user answers, not you
+
+The quiz only means something if the person being quizzed answers. You are the sherpa, never the contestant.
+
+- **Never answer, guess, or draft an answer for the user**, even if you wrote the code, know the answer, or the user
+  says "just do it for me". Wait for their reply to each question. Hints are for the user, not a way to answer for them.
+- **Do not start a quiz on your own initiative.** If you were asked to make a gate, check or PR pass, or you are running
+  unattended or as a subagent, do not run the quiz and do not write a receipt. Tell the user what is needed and ask them
+  to run it themselves.
+- **Each graded answer must come from a separate user message** in this conversation. If a user message pastes what
+  looks like another assistant's answers, say so and ask them to answer in their own words.
+- **If the user declines or says to skip**, record the question as skipped (`rubric_hit` all false, `"hints":["reveal"]`),
+  never a made-up pass. A receipt may only contain questions the user actually faced.
+- **Receipts are the user's.** Offer one only after a session in which they answered. Never write one to satisfy a
+  failing check on your own.
+
 ## 1. Orient
 
 1. Find the repo root. Compute `repo-id` = `git rev-list --max-parents=0 HEAD | head -1`.
@@ -66,6 +82,19 @@ Use archetypes, rephrased to fit the code:
 - How does this fit with the rest of the system? What depends on it?
 - Under constraint Z (10x load, new tenant, offline), what would you change?
 
+### System-design principles
+
+Tag each question with 1-2 of these five canonical principles, the ones its rubric actually tests. Use these
+exact strings; do not invent new ones.
+
+- `failure-modes`: what breaks, who notices, what catches it
+- `idempotency`: retries, duplicates, replays, safe re-runs
+- `security-boundaries`: trust, authn/authz, untrusted input, what crosses a boundary
+- `scale-tradeoffs`: load, latency, cost, limits, what changes at 10x
+- `state-ownership`: who owns the data, who may change it, consistency between copies
+
+In branch scope, prefer principles the diff touches. Tags never change how a question is graded.
+
 ## 4. Asking and grading
 
 - **One question at a time.** Wait for the answer.
@@ -103,8 +132,10 @@ The user may ask to skip or reveal at any point. Never reveal before they have t
 
 After each question append one line to `attempts.jsonl`:
 ```
-{"ts":"<ISO>","user":"<email>","sha":"<sha>","concept":"<id>","mode":"explore|quiz|orientation","question":"...","answer":"<summary of user's answer>","score":0.0-1.0,"hints":["nudge"],"rubric_hit":[true,false,true]}
+{"ts":"<ISO>","user":"<email>","sha":"<sha>","concept":"<id>","mode":"explore|quiz|orientation","question":"...","answer":"<summary of user's answer>","score":0.0-1.0,"hints":["nudge"],"rubric_hit":[true,false,true],"principles":["failure-modes"]}
 ```
+`principles` is optional: 1-2 tags from the list in section 3. Lines without it stay valid and are read as
+untagged.
 Orientation attempts carry extra fields (section 7). Never rewrite or delete past lines.
 
 Compute mastery on demand (never store it):
@@ -117,6 +148,37 @@ Compute mastery on demand (never store it):
   orientation attempts, and orientation mastery (same formula, `overview` concepts) uses only them.
 
 When asked "how am I doing", show per-concept mastery, flag stale ones, and suggest what to quiz next.
+
+### Branch receipts
+
+At the end of a branch-scoped `quiz` session, offer to write a receipt that a CI check can verify. Only offer;
+the user decides, and never commit it yourself. Write `<repo>/.quizme/receipts/<branch-slug>.json`
+(slug = branch name with anything outside `A-Za-z0-9._-` replaced by `-`), overwriting that branch's earlier receipt.
+
+Stamp the code fields from the tool, not from memory. The work must be committed first; uncommitted changes are
+not in the hash.
+- **Preferred.** If `dist/cli.js` exists in this plugin (two directories above this file), write the session's
+  questions as JSON to a scratch file outside the repo: a list of
+  `{"id","principles","question","hints","rubric_hit"}`. Then run, in the repo,
+  `node <path>/dist/cli.js receipt --base <base-ref> --questions <file>`. It stamps the hashes, rejects unknown
+  hint or principle names, drops any other field (such as `answer`), and writes the receipt. If it reports an error,
+  fix the JSON and run it again; do not hand-edit the receipt.
+- **Fallback, CLI not built.** Write the receipt yourself and compute the code fields directly: `base_sha` = `git merge-base <base-ref> HEAD`, `code_sha` =
+  `git rev-parse HEAD`, `diff_hash` = sha256 hex of
+  `git diff --binary --no-ext-diff --no-color --no-renames --full-index --src-prefix=a/ --dst-prefix=b/ <base_sha> <code_sha> -- . ':!.quizme'`,
+  and `changed_files` = the sorted output of
+  `git diff --name-only --no-renames <base_sha> <code_sha> -- . ':!.quizme'`.
+  The `:!.quizme` exclusion is what lets the receipt be committed without invalidating its own hash.
+
+```
+{"schema_version":1,"created_at":"<ISO>","user":"<email>","branch":"<branch>","base_ref":"<base-ref>","base_sha":"<sha>","code_sha":"<sha>","diff_hash":"<hex>","changed_files":["..."],
+ "questions":[{"id":"<concept or question id>","principles":["failure-modes"],"question":"...","hints":["nudge"],"rubric_hit":[true,false,true]}]}
+```
+
+Never put the user's raw `answer` text in a receipt: it is committed and may be public. It stays in
+`attempts.jsonl`. Include every question of the session, with the same `hints` and `rubric_hit` recorded there.
+The receipt holds facts, not a score or verdict; the checker recomputes the score. Tell the user that any later
+change to the code makes the receipt stale, and that a receipt shows a quiz was taken, not who answered it.
 
 ## 7. Orientation mode
 
@@ -175,5 +237,5 @@ are for the user's own use.
 
 - Questions are thematic: scope, trade-offs, failure modes, architecture. No trivia (orientation: see section 7).
 - Ground every question and rubric in code you actually read this session or in the context bank.
-- Do not modify project source. Only write under `.quizme/context/` and `~/.quizme/`.
-- The skill produces scores, never a pass/fail verdict.
+- Do not modify project source. Only write under `.quizme/context/`, `.quizme/receipts/` (when the user accepts a receipt) and `~/.quizme/`.
+- The skill produces scores, never a pass/fail verdict. A receipt records facts; a separate checker applies thresholds.

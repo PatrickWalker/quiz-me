@@ -1,0 +1,9 @@
+node_modules/
+.test-build/
+
+# dist/ is committed on purpose: the GitHub Action runs dist/action.js straight from the repo.
+
+# QuizMe: share the context bank, nothing else (this repo dogfoods the gate, so receipts are allowed too)
+.quizme/*
+!.quizme/context/
+!.quizme/receipts/
