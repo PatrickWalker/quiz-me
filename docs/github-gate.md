@@ -91,10 +91,14 @@ diff_hash = sha256( git diff --binary --no-ext-diff --no-color --no-renames --fu
 
 ## Receipt lifecycle
 
-Committed receipts in `.quizme/receipts/` land on `main` when a PR merges, and they accumulate. The gate only
-reads the active PR branch's receipt (the matching slug, or a file whose `branch` field matches), so older
-files are leftover evidence. After a branch merges they can be pruned: by hand, on a schedule, or with a
-lightweight cleanup step. Leave a receipt in place while its PR is still open.
+Committed receipts in `.quizme/receipts/` land on the default branch when a PR merges. Keep them. They are
+the team's record of who has been quizzed on what. The gate only reads the active PR branch's receipt (the
+matching slug, or a file whose `branch` field matches); the merged files stay as history. A planned
+`quizme map` will read them to show, per area of the codebase and per system-design principle, how many
+people have been quizzed, which areas have a single custodian, and which have gone stale.
+
+Receipts contain the user's git email and the changed file list (see [Trust model](#trust-model)). Keeping
+them on a public repository is a choice to be aware of.
 
 A one-line review fix, an amend, or a rebase that changes the diff marks the receipt `stale`. That is by
 design: the receipt is for this exact diff. In `advisory` mode a stale receipt is a visible signal to the
