@@ -92,7 +92,7 @@ Added as an opt-in layer; the skill itself still never passes or fails anyone. F
 |---|---|
 | Trust level | **Low stakes, high trust** for now: the quiz runs locally in the author's own AI tool and CI only verifies a committed receipt. A receipt shows a quiz was taken on this diff, not who answered. |
 | Evidence | Receipt at `.quizme/receipts/<branch-slug>.json`: hints and rubric hits per question, principle tags, diff hash. No raw answers, no stored score; CI recomputes the score with the formula above. |
-| Retention | Keep merged receipts on the default branch. They are the team's record of who has been quizzed on what; a planned `quizme map` reads them. They carry git email and the changed-file list, which matters on a public repo. |
+| Retention | Keep merged receipts on the default branch. They are the team's record of who has been quizzed on what; `quizme-gate map` reads them. They carry git email and the changed-file list, which matters on a public repo. |
 | Staleness | `diff_hash` of the diff with `.quizme/` excluded, so committing a receipt never invalidates it. Any other change makes it stale. |
 | Principles | Questions carry 1-2 of five tags (failure-modes, idempotency, security-boundaries, scale-tradeoffs, state-ownership) so a receipt shows which kinds of understanding were weak. |
 | Enforcement | Advisory by default. `mode: required` plus a required status check blocks merges; the mode can be set per repo or org through an Actions variable. A size threshold limits it to big changes. A pre-push hook gives an early local warning. |
@@ -113,6 +113,9 @@ shipped opt-in, advisory by default, and these are its weaknesses as it stands. 
 - A quiz can reward fluent explanation over sound judgment. Someone who talks well about code can still ship a bad
   change, and someone who understands it deeply can answer a question badly.
 - Scores are only as good as the rubric points. A weak question that everyone passes looks identical to a strong one.
+- `quizme-gate map` counts a receipt's questions toward every area its `changed_files` touch, so one quiz on a
+  branch that spans several areas gives all of them the same principle scores. That can overstate understanding
+  of areas the quiz barely covered. Weighting by changed lines, or tagging questions with areas, is not built.
 
 **It can do harm even when it works**
 - Incentives: once passing is required, people optimise for passing. Expect pasted answers, agents answering for the

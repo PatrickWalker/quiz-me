@@ -1,0 +1,35 @@
+{
+  "_comment": "EXAMPLE DATA for map tests, not a real receipt",
+  "schema_version": 1,
+  "created_at": "2026-12-12T10:00:00Z",
+  "user": "dana@example.com",
+  "branch": "example/auth-dana",
+  "base_ref": "origin/main",
+  "base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "code_sha": "CODE_SHA_PLACEHOLDER",
+  "diff_hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "changed_files": ["src/auth/session.ts"],
+  "questions": [
+    {
+      "id": "auth-state",
+      "principles": ["state-ownership"],
+      "question": "EXAMPLE: where does the session live?",
+      "hints": [],
+      "rubric_hit": [true, true]
+    },
+    {
+      "id": "auth-fail",
+      "principles": ["failure-modes"],
+      "question": "EXAMPLE: what happens if the session store is down?",
+      "hints": [],
+      "rubric_hit": [true, true]
+    },
+    {
+      "id": "auth-state-2",
+      "principles": ["state-ownership"],
+      "question": "EXAMPLE: who may refresh a session?",
+      "hints": ["pointer"],
+      "rubric_hit": [true, true]
+    }
+  ]
+}

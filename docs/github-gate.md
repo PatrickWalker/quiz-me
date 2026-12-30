@@ -93,9 +93,9 @@ diff_hash = sha256( git diff --binary --no-ext-diff --no-color --no-renames --fu
 
 Committed receipts in `.quizme/receipts/` land on the default branch when a PR merges. Keep them. They are
 the team's record of who has been quizzed on what. The gate only reads the active PR branch's receipt (the
-matching slug, or a file whose `branch` field matches); the merged files stay as history. A planned
-`quizme map` will read them to show, per area of the codebase and per system-design principle, how many
-people have been quizzed, which areas have a single custodian, and which have gone stale.
+matching slug, or a file whose `branch` field matches); the merged files stay as history.
+[`quizme-gate map`](map.md) reads them to show, per area of the codebase and per system-design principle,
+how many custodians an area has, which areas have a single custodian, and which have gone stale.
 
 Receipts contain the user's git email and the changed file list (see [Trust model](#trust-model)). Keeping
 them on a public repository is a choice to be aware of.
@@ -183,6 +183,8 @@ unknown hint or principle names, drops any other field (such as a raw `answer`) 
 `hash` prints `base_sha`, `code_sha`, `diff_hash`, `changed_files` as JSON.
 `verify` prints the Markdown report (`--json` for raw output) and exits 1 only in `required` mode on a blocking
 status.
+`map [<repo-path> ...]` reads committed receipts and prints risk by area (Markdown by default, `--json` or
+`--html <file>` optionally). Details in [docs/map.md](map.md).
 
 ### Pre-push hook
 

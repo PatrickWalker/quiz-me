@@ -1,9 +1,11 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { computeDiffHash, resolveMergeBase, resolveSha, staleBaseWarning } from './diff';
 import { runGate } from './gate';
 import { installHook } from './hook';
+import { buildMap, DEFAULT_MAP_CONFIG, type MapConfig } from './map';
+import { renderMapHtml, renderMapMarkdown } from './map-render';
 import { buildReceipt, writeReceipt } from './receipt';
 import { renderSummaryMarkdown } from './summary';
 import { DEFAULT_CONFIG, type GateConfig, type Mode } from './types';
@@ -14,6 +16,10 @@ quizme-gate receipt --base <ref> --questions <file|-> [--user <email>] [--branch
 quizme-gate verify --base <sha> --head <sha> [--min-score 0.7] [--min-questions 3] [--min-lines 0]
                    [--mode advisory|required] [--receipt-dir .quizme/receipts]
                    [--skip-paths ".quizme/**,*.md"] [--branch <name>] [--json]
+quizme-gate map [<repo-path> ...] [--json] [--html <file>] [--min-score 0.7] [--min-questions 3]
+                [--since-days 90] [--min-changed-lines 20] [--area-depth 1]
+                [--skip-paths ".quizme/**,dist/**,node_modules/**,vendor/**,build/**,coverage/**"]
+                [--receipt-dir .quizme/receipts] [--head HEAD]
 quizme-gate install-hook [--force]     install a pre-push hook that checks for a fresh receipt
 quizme-gate pre-push [--base <ref>]    what the hook runs (set QUIZME_SKIP=1 to bypass)`;
 
@@ -75,6 +81,53 @@ function configFrom(flags: Record<string, string>, env: NodeJS.ProcessEnv = {}):
 
 const isBlocking = (s: string) => s === 'fail' || s === 'stale' || s === 'missing';
 
+const MAP_VALUE_FLAGS = new Set([
+  'html',
+  'min-score',
+  'min-questions',
+  'since-days',
+  'min-changed-lines',
+  'area-depth',
+  'skip-paths',
+  'receipt-dir',
+  'head',
+]);
+
+function parseMapArgs(argv: string[]): { paths: string[]; flags: Record<string, string> } {
+  const paths: string[] = [];
+  const flags: Record<string, string> = {};
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]!;
+    if (a === '--json') {
+      flags.json = 'true';
+      continue;
+    }
+    if (a.startsWith('--')) {
+      const key = a.slice(2);
+      if (!MAP_VALUE_FLAGS.has(key)) throw new Error(`Unexpected argument: ${a}`);
+      const v = argv[++i];
+      if (v === undefined) throw new Error(`Missing value for ${a}`);
+      flags[key] = v;
+      continue;
+    }
+    paths.push(a);
+  }
+  return { paths, flags };
+}
+
+function mapConfigFrom(flags: Record<string, string>): MapConfig {
+  return {
+    minScore: num(flags['min-score'], DEFAULT_MAP_CONFIG.minScore, 'min-score'),
+    minQuestions: num(flags['min-questions'], DEFAULT_MAP_CONFIG.minQuestions, 'min-questions'),
+    sinceDays: num(flags['since-days'], DEFAULT_MAP_CONFIG.sinceDays, 'since-days'),
+    minChangedLines: num(flags['min-changed-lines'], DEFAULT_MAP_CONFIG.minChangedLines, 'min-changed-lines'),
+    areaDepth: num(flags['area-depth'], DEFAULT_MAP_CONFIG.areaDepth, 'area-depth'),
+    receiptDir: flags['receipt-dir'] ?? DEFAULT_MAP_CONFIG.receiptDir,
+    head: flags.head ?? DEFAULT_MAP_CONFIG.head,
+    skipPaths: flags['skip-paths'] !== undefined ? flags['skip-paths'].split(',').map((s) => s.trim()).filter(Boolean) : DEFAULT_MAP_CONFIG.skipPaths,
+  };
+}
+
 function defaultBaseRef(): string {
   const remote = tryGit('symbolic-ref', '--short', 'refs/remotes/origin/HEAD');
   if (remote) return remote;
@@ -135,6 +188,14 @@ function main(argv: string[]): number {
       });
       console.log(flags.json ? JSON.stringify(result, null, 2) : renderSummaryMarkdown(result));
       return config.mode === 'required' && isBlocking(result.status) ? 1 : 0;
+    }
+
+    case 'map': {
+      const parsed = parseMapArgs(rest);
+      const report = buildMap(parsed.paths, mapConfigFrom(parsed.flags));
+      if (parsed.flags.html) writeFileSync(parsed.flags.html, renderMapHtml(report));
+      console.log(parsed.flags.json ? JSON.stringify(report, null, 2) : renderMapMarkdown(report));
+      return 0;
     }
 
     case 'install-hook': {
